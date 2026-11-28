@@ -30,7 +30,7 @@ function validOption(item: CatalogFacetOption): boolean {
 }
 
 /** Server-paged options with exact URL identity resolution and stale-response protection. */
-export function useCatalogFacets(category: Ref<number | null>, search: Ref<string>) {
+export function useCatalogFacets(category: Ref<number | null>, search: Ref<string>, dimensions?: Ref<CatalogFacetKey[]>) {
   const filters = ref<CatalogFacetFilters>({})
   const capabilities = ref<CatalogFacetCapabilities | null>(null)
   const capabilityLoading = ref(false)
@@ -41,9 +41,11 @@ export function useCatalogFacets(category: Ref<number | null>, search: Ref<strin
   const versions = Object.fromEntries(CATALOG_FACET_KEYS.map((key) => [key, 0])) as Record<CatalogFacetKey, number>
   const supported = computed(() => capabilities.value?.schema_version === 1 && capabilities.value.supports_product_filters === true)
   const keys = computed(() => supported.value ? CATALOG_FACET_KEYS.filter((key) => capabilities.value?.dimensions.includes(key)) : [])
+  // Bookmarked filter URLs can contain dimensions outside a category's current template.
+  const requestedKeys = computed(() => keys.value.filter(key => !dimensions || dimensions.value.includes(key) || Boolean(filters.value[facetParam(key)]) || (!category.value && Object.keys(filters.value).length > 0)))
   const hasSelection = computed(() => Object.keys(filters.value).length > 0)
   const blocked = computed(() => routeError.value || (hasSelection.value && (!supported.value || Object.keys(filters.value).some((name) => !keys.value.some((key) => facetParam(key) === name)))))
-  const visibleKeys = computed(() => keys.value.filter((key) => states[key].loading || states[key].error || states[key].total > 0 || Boolean(states[key].search) || Boolean(filters.value[facetParam(key)])))
+  const visibleKeys = computed(() => requestedKeys.value.filter((key) => states[key].loading || states[key].error || states[key].total > 0 || Boolean(states[key].search) || Boolean(filters.value[facetParam(key)])))
   let generation = 0
   let capabilityVersion = 0
   let disposed = false
@@ -59,7 +61,7 @@ export function useCatalogFacets(category: Ref<number | null>, search: Ref<strin
       states[key].total = 0
       states[key].totalPages = 0
       states[key].error = null
-      states[key].loading = !disposed && initialized.value && supported.value && !routeError.value && keys.value.includes(key)
+      states[key].loading = !disposed && initialized.value && supported.value && !routeError.value && requestedKeys.value.includes(key)
     }
   }
   const scope = (key: CatalogFacetKey) => {
@@ -70,7 +72,7 @@ export function useCatalogFacets(category: Ref<number | null>, search: Ref<strin
     return { category_id: category.value ?? undefined, search: search.value.trim() || undefined, ...parents }
   }
   const fetchOptions = async (key: CatalogFacetKey, append = false) => {
-    if (!supported.value || !keys.value.includes(key) || disposed) return
+    if (!supported.value || !requestedKeys.value.includes(key) || disposed) return
     const currentGeneration = generation
     const version = ++versions[key]
     const current = () => !disposed && currentGeneration === generation && version === versions[key]
@@ -118,7 +120,7 @@ export function useCatalogFacets(category: Ref<number | null>, search: Ref<strin
   const reload = async () => {
     if (!supported.value || disposed || routeError.value) return
     for (const key of CATALOG_FACET_KEYS) searches[key].cancel()
-    await Promise.all(keys.value.map((key) => fetchOptions(key)))
+    await Promise.all(requestedKeys.value.map((key) => fetchOptions(key)))
   }
   const debouncedReload = debounce(() => void reload(), OPTION_DEBOUNCE_MS)
 
@@ -174,7 +176,7 @@ export function useCatalogFacets(category: Ref<number | null>, search: Ref<strin
   }
   const retryCapabilities = async () => { await loadCapabilities(); await reload() }
 
-  watch([category, search, filters], ([nextCategory, nextSearch], [oldCategory, oldSearch]) => {
+  watch([category, search, filters, () => dimensions?.value], ([nextCategory, nextSearch], [oldCategory, oldSearch]) => {
     if (nextCategory !== oldCategory || nextSearch !== oldSearch) clearOptionSearches(CATALOG_FACET_KEYS)
     invalidate()
     debouncedReload.cancel()

@@ -1,8 +1,9 @@
-import { defineComponent, reactive, useId, type PropType } from 'vue'
+import { defineComponent, reactive, ref, useId, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, X } from 'lucide-vue-next'
+import { Check, ChevronDown, X } from 'lucide-vue-next'
 import { useLocalized } from '@/composables/useLocalized'
 import type { useCatalogFacets } from '@/composables/useCatalogFacets'
+import type { CatalogFacetKey } from '@/api/types'
 import { facetParam } from '@/utils/catalogFacets'
 import { Button, Input, cn } from '@/components/ui'
 
@@ -15,6 +16,7 @@ export const CatalogFacetControls = defineComponent({
   props: {
     model: { type: Object as PropType<Facets>, required: true },
     retry: { type: Function as PropType<() => Promise<void>>, required: true },
+    compact: Boolean,
     mobile: Boolean,
   },
   emits: { apply: () => true },
@@ -22,21 +24,32 @@ export const CatalogFacetControls = defineComponent({
     const { t } = useI18n()
     const { getLocalizedText } = useLocalized()
     const id = useId()
+    const active = ref<CatalogFacetKey | null>(null)
     const expanded = reactive<Record<string, boolean>>({})
     return () => {
       const f = props.model
       if (!f.capabilityLoading.value && !f.capabilityError.value && !f.hasSelection.value && !f.routeError.value && f.visibleKeys.value.length === 0) return null
       return (
-        <section aria-label={t('catalogBrowse.title')} class="zs-card min-w-0 space-y-3 p-4 sm:p-5">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-bold text-fg">{t('catalogBrowse.title')}</h3>
+        <section aria-label={t('catalogBrowse.title')} class={cn('min-w-0', props.compact ? 'space-y-2' : 'zs-card space-y-3 p-4 sm:p-5')}>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class={props.compact ? "sr-only" : "text-sm font-bold text-fg"}>{t('catalogBrowse.title')}</h3>
+            {props.compact && <div class="flex flex-wrap gap-1">{f.visibleKeys.value.map(key => {
+              const field = f.states[key]
+              const chosen = f.filters.value[facetParam(key)]
+              return <button key={key} type="button" aria-expanded={active.value === key}
+                class={cn('inline-flex min-h-11 items-center gap-1 rounded-zs-sm border px-2 text-sm', chosen || active.value === key ? 'border-primary bg-primary-soft text-primary-text' : 'border-line text-fg')}
+                onClick={() => { active.value = active.value === key ? null : key }}>
+                {t(`catalogBrowse.dimensions.${key}`)}{chosen && ' · ' + (field.selected ? getLocalizedText(field.selected.label) : t('catalogBrowse.resolving'))}
+                <ChevronDown aria-hidden="true" class="size-3" />
+              </button>
+            })}</div>}
             {(f.hasSelection.value || f.routeError.value) && <Button size="sm" class="min-h-11" variant="ghost" disabled={!f.initialized.value} onClick={f.clear}>{t('catalogBrowse.clear')}</Button>}
           </div>
-          <p class="text-xs leading-relaxed text-muted">{t('catalogBrowse.hint')}</p>
+          {!props.compact && <p class="text-xs leading-relaxed text-muted">{t('catalogBrowse.hint')}</p>}
           {f.capabilityLoading.value && <p role="status" class="text-sm text-muted">{t('catalogBrowse.loading')}</p>}
           {f.capabilityError.value && <div role="alert" class="space-y-2 text-sm text-danger-text"><p>{t(`catalogBrowse.errors.${f.capabilityError.value}`)}</p><Button size="sm" class="min-h-11" variant="secondary" onClick={() => void props.retry()}>{t('catalogBrowse.retry')}</Button></div>}
           {(f.routeError.value || (f.initialized.value && f.hasSelection.value && !f.supported.value && !f.capabilityLoading.value && !f.capabilityError.value) || (f.supported.value && f.blocked.value)) && <p role="alert" class="text-sm text-warning-text">{t(f.routeError.value ? 'catalogBrowse.invalidLink' : 'catalogBrowse.unsupported')}</p>}
-          {f.visibleKeys.value.map((key) => {
+          {f.visibleKeys.value.filter(key => !props.compact || active.value === key).map((key) => {
             const field = f.states[key]
             const selected = f.filters.value[facetParam(key)]
             const name = t(`catalogBrowse.dimensions.${key}`)
@@ -67,7 +80,7 @@ export const CatalogFacetControls = defineComponent({
                       <div id={`${inputId}-options`} class="flex min-w-0 flex-wrap gap-2" role="group" aria-label={name}>
                         {visibleOptions.map((option) => <button key={option.value_id} type="button" aria-pressed={selected === option.value_id}
                           class={cn('inline-flex min-h-11 max-w-full min-w-0 items-center gap-2 rounded-zs border px-2 py-2 text-left text-sm transition sm:px-3 focus-visible:outline-2 focus-visible:outline-primary', selected === option.value_id ? 'border-primary bg-primary-soft text-primary-text' : 'border-line bg-surface-strong text-fg')}
-                          onClick={() => f.choose(key, option.value_id)}>
+                          onClick={() => { f.choose(key, option.value_id); active.value = null }}>
                           <span class="min-w-0 flex-1 break-words">{getLocalizedText(option.label)}</span>
                           <span class="hidden shrink-0 text-xs text-muted sm:inline">{t('catalogBrowse.count', { count: option.product_count })}</span>
                           {selected === option.value_id && <Check aria-hidden="true" class="size-4 shrink-0" />}
@@ -86,7 +99,7 @@ export const CatalogFacetControls = defineComponent({
               </fieldset>
             )
           })}
-          {f.supported.value && <p class="text-xs leading-relaxed text-muted">{t('catalogBrowse.countHint')}</p>}
+          {!props.compact && f.supported.value && <p class="text-xs leading-relaxed text-muted">{t('catalogBrowse.countHint')}</p>}
           {props.mobile && <Button block onClick={() => emit('apply')}>{t('catalogBrowse.apply')}</Button>}
         </section>
       )

@@ -116,6 +116,7 @@ export interface ConfigPaymentChannel {
 }
 
 export interface SiteConfig {
+  category_list_templates?: Record<string, string>
   brand?: {
     site_name?: string
     site_logo?: string

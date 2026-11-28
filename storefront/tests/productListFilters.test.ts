@@ -34,6 +34,13 @@ afterEach(() => { wrappers.splice(0).forEach((wrapper) => wrapper.unmount()); vi
 const tick = async () => { await flushPromises(); await vi.advanceTimersByTimeAsync(300); await flushPromises() }
 
 describe('listing filters and real route synchronization', () => {
+  it('requests only the selected template dimensions and skips home option queries', async () => {
+    const { list } = await fixture()
+    await list.initialize()
+    expect(catalogFacetAPI.values).not.toHaveBeenCalled()
+    list.selectCategory(22); await tick()
+    expect(vi.mocked(catalogFacetAPI.values).mock.calls.map(([q]) => q.dimension).sort()).toEqual(['city', 'country', 'ip_type', 'line'])
+  })
   it('restores exact IDs, keyword and page then updates the URL without loops or lost parameters', async () => {
     const { list, router } = await fixture('/products?facet_country=supplier%3A000Ab&search=hello&page=2&campaign=keep')
     await list.initialize()
@@ -63,7 +70,7 @@ describe('listing filters and real route synchronization', () => {
     list.selectCategory(22); await tick()
     expect(list.facets.filters.value).toEqual({})
     expect(router.currentRoute.value.path).toBe('/categories/ip')
-    expect(productAPI.list).toHaveBeenLastCalledWith({ page: 1, page_size: 20, category_id: 22 })
+    expect(productAPI.list).toHaveBeenLastCalledWith({ page: 1, page_size: 40, category_id: 22 })
     expect(productAPI.list).toHaveBeenCalledTimes(2)
   })
   it('discards an old product result after the keyword changes', async () => {

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { categoryAPI, productAPI } from '@/api/catalog'
 import type { Category, Product, ProductListParams } from '@/api/types'
 import { buildCategoryGroups, createCategoryMap, normalizeCategoryParentId, type PublicCategory } from '@/utils/category'
+import { catalogTemplate, templateDimensions } from '@/utils/catalogTemplates'
 import { debounce } from '@/utils/debounce'
 import { CatalogResponseError, catalogReadError, type CatalogReadError } from '@/utils/catalogReadError'
 import { parseFacetQuery, withoutFacetQuery } from '@/utils/catalogFacets'
@@ -11,6 +12,7 @@ import { useCatalogFacets } from './useCatalogFacets'
 import { useLocalized } from './useLocalized'
 
 export interface UseProductListOptions {
+  templates?: () => Record<string, string> | undefined
   pageSize?: number
   homeRouteName?: string
   categoryRouteName?: string
@@ -31,19 +33,22 @@ export function useProductList(options: UseProductListOptions = {}) {
   const categories = ref<Category[]>([])
   const selectedCategory = ref<number | null>(null)
   const searchQuery = ref('')
-  const facets = useCatalogFacets(selectedCategory, searchQuery)
+  const categoryMap = computed(() => createCategoryMap(categories.value as PublicCategory[]))
+  const templateFor = (id: number | null, fallback?: Category | null) => catalogTemplate(categoryMap.value.get(id ?? 0) ?? fallback ?? undefined, categoryMap.value, options.templates?.())
+  const template = computed(() => templateFor(selectedCategory.value))
+  const dimensions = computed(() => templateDimensions[template.value])
+  const facets = useCatalogFacets(selectedCategory, searchQuery, dimensions)
   const error = ref<CatalogReadError | null>(null)
   const categoryError = ref(false)
   const routeQueryError = ref(false)
   const currentPage = ref(1)
-  const pageSize = ref(defaultPageSize)
+  const pageSize = computed(() => template.value === 'standard' ? defaultPageSize : 40)
   const totalPages = ref(0)
   const total = ref(0)
   const showFilterDrawer = ref(false)
   const expandedParentIds = ref<number[]>([])
 
   const categoryGroups = computed(() => buildCategoryGroups(categories.value as PublicCategory[]))
-  const categoryMap = computed(() => createCategoryMap(categories.value as PublicCategory[]))
   const hasFilters = computed(() => selectedCategory.value !== null || searchQuery.value.trim() !== '' || facets.hasSelection.value || facets.routeError.value || routeQueryError.value)
   const blocked = computed(() => facets.blocked.value || routeQueryError.value)
 
@@ -261,6 +266,8 @@ export function useProductList(options: UseProductListOptions = {}) {
   return {
     loading,
     ready,
+    template,
+    templateFor,
     error,
     categoryError,
     routeQueryError,
@@ -284,6 +291,7 @@ export function useProductList(options: UseProductListOptions = {}) {
     isParentExpanded,
     toggleParentCategory,
     selectCategory,
+    loadCategories,
     loadProducts,
     changePage,
     clearSearch,

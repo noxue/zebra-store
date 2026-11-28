@@ -5,10 +5,12 @@ import { CategorySidebar } from '@/components/product/CategorySidebar'
 import { CatalogFacetControls } from '@/components/product/CatalogFacetControls'
 import { CatalogListFeedback } from '@/components/product/CatalogListFeedback'
 import { ProductGrid } from '@/components/product/ProductGrid'
+import { CatalogResults } from '@/components/product/CatalogResults'
 import { ProductQuickBuy } from '@/components/product/ProductQuickBuy'
 import { useLocalized } from '@/composables/useLocalized'
 import { usePageTitle } from '@/composables/usePageTitle'
 import { useProductList } from '@/composables/useProductList'
+import { useAppStore } from '@/stores/app'
 import { useQuickBuy } from '@/composables/useQuickBuy'
 import { Button, EmptyState, Pagination, SectionTitle } from '@/components/ui'
 
@@ -22,7 +24,8 @@ export default defineComponent({
     const router = useRouter()
     const route = useRoute()
     const { getLocalizedText } = useLocalized()
-    const l = useProductList({ pageSize: PAGE_SIZE, homeRouteName: 'products' })
+    const appStore = useAppStore()
+    const l = useProductList({ templates: () => appStore.config?.category_list_templates, pageSize: PAGE_SIZE, homeRouteName: 'products' })
     const quickBuy = useQuickBuy()
     const categoryTitle = () => {
       const cat = l.selectedCategory.value ? l.categoryMap.value.get(l.selectedCategory.value) : undefined
@@ -33,10 +36,11 @@ export default defineComponent({
 
     return () => (
       <div class="zs-page space-y-6 py-6">
+        {l.template.value !== 'standard' ? <h1 class="zs-title text-2xl">{categoryTitle()}</h1> :
         <div class="zs-card zs-soft-bg relative overflow-hidden px-6 py-8 sm:px-10">
           <SectionTitle as="h1" size="xl" title={categoryTitle() || t('nav.products')} subtitle={t('products.subtitle')} />
           <div class="pointer-events-none absolute -right-6 -top-10 size-40 rounded-full bg-secondary/20 blur-3xl" />
-        </div>
+        </div>}
         <div class="flex flex-col gap-6 lg:flex-row">
           <CategorySidebar
             disabled={!l.ready.value}
@@ -57,7 +61,8 @@ export default defineComponent({
             onClearSearch={l.clearSearch}
           />
           <main class="min-w-0 flex-1 space-y-6">
-            <CatalogFacetControls model={l.facets} retry={l.retryFilters} />
+            {(l.template.value !== 'standard' || l.facets.hasSelection.value || l.facets.routeError.value) &&
+              <CatalogFacetControls key={l.selectedCategory.value ?? 'all'} compact={l.template.value !== 'standard'} model={l.facets} retry={l.retryFilters} />}
             {l.categoryError.value && !l.blocked.value && <div role="alert" class="zs-card space-y-2 text-sm"><p>{t('catalogBrowse.categoriesFailed')}</p><Button size="sm" variant="secondary" onClick={() => void l.retryCategories()}>{t('catalogBrowse.retry')}</Button></div>}
             {!l.loading.value && (l.error.value || l.blocked.value) ? <CatalogListFeedback list={l} /> : !l.loading.value && l.products.value.length === 0 ? (
               <div class="zs-card">
@@ -70,14 +75,9 @@ export default defineComponent({
                 </EmptyState>
               </div>
             ) : (
-              <ProductGrid
-                cols="narrow"
-                products={l.products.value}
-                loading={l.loading.value}
-                skeletonCount={6}
-                onOpen={(slug: string) => void router.push(`/products/${slug}`)}
-                onQuickBuy={quickBuy.show}
-              />
+              l.loading.value ? <ProductGrid loading cols="narrow" skeletonCount={6} /> :
+                <CatalogResults narrow products={l.products.value} templateFor={l.templateFor}
+                  onOpen={slug => void router.push({ name: 'product-detail', params: { slug } })} onQuickBuy={quickBuy.show} />
             )}
             <Pagination page={l.currentPage.value} totalPages={l.totalPages.value} onChange={l.changePage} />
           </main>

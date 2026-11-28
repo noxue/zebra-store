@@ -32,6 +32,13 @@ export const CategorySidebar = defineComponent({
     const { t } = useI18n()
     const { getLocalizedText } = useLocalized()
 
+    const categoryNav = ref<HTMLElement | null>(null)
+    watch(() => [props.selectedCategory, props.categories], async () => {
+      await nextTick()
+      const nav = categoryNav.value
+      const active = nav?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      if (nav && active) nav.scrollLeft += active.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - active.offsetWidth) / 2
+    }, { flush: 'post' })
     const drawerEl = ref<HTMLElement | null>(null)
     const searchId = useId()
     let previousFocus: HTMLElement | null = null
@@ -80,7 +87,7 @@ export const CategorySidebar = defineComponent({
     onBeforeUnmount(() => { desktop?.removeEventListener('change', onDesktop); unlock() })
 
     const icon = (c: PublicCategory) =>
-      c.icon ? <img src={getImageUrl(c.icon)} alt="" class="size-5 shrink-0 rounded-md object-cover" /> : <span class="zs-sparkle text-[10px]">✦</span>
+      c.icon ? <img src={getImageUrl(c.icon)} alt="" class="size-5 shrink-0 rounded-md object-cover" /> : <span aria-hidden="true" class="zs-sparkle text-[10px]">✦</span>
 
     const item = (c: PublicCategory, close: boolean, child = false) => (
       <button
@@ -173,6 +180,12 @@ export const CategorySidebar = defineComponent({
             {t('products.filter')}
           </Button>
         </div>
+        <nav ref={categoryNav} aria-label={t('products.categories')} class="-mt-4 flex min-w-0 gap-1 overflow-x-auto pb-1 lg:hidden">
+          {[{ id: null, name: t('products.allCategories') }, ...props.categories].map(category =>
+            <button key={category.id ?? 'all'} type="button" disabled={props.disabled} aria-pressed={category.id === props.selectedCategory}
+              class={cn('min-h-11 shrink-0 rounded-zs-sm px-3 text-sm', category.id === props.selectedCategory ? 'bg-primary-soft font-bold text-primary-text' : 'text-muted')}
+              onClick={() => emit('selectCategory', category.id)}>{getLocalizedText(category.name as Record<string, string> | string)}</button>)}
+        </nav>
         {/* desktop */}
         <aside class="hidden w-64 shrink-0 lg:block">
           <div class="zs-card sticky top-24 max-h-[calc(100dvh-7rem)] space-y-4 overflow-y-auto p-4">

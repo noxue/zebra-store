@@ -8,11 +8,10 @@ import { CategorySidebar } from '@/components/product/CategorySidebar'
 import { CatalogFacetControls } from '@/components/product/CatalogFacetControls'
 import { CatalogListFeedback } from '@/components/product/CatalogListFeedback'
 import { ProductGrid } from '@/components/product/ProductGrid'
-import { ProductListItem } from '@/components/product/ProductListItem'
+import { CatalogResults } from '@/components/product/CatalogResults'
 import { ProductQuickBuy } from '@/components/product/ProductQuickBuy'
 import { useHome } from '@/composables/useHome'
 import { useAppStore } from '@/stores/app'
-import type { Product } from '@/api/types'
 import { Button, EmptyState, Pagination, SectionTitle, SmartImage } from '@/components/ui'
 
 export default defineComponent({
@@ -40,7 +39,8 @@ export default defineComponent({
               <EmptyState title={t('home.featured.empty')} />
             </div>
           ) : (
-            <ProductGrid products={h.featured.value} loading={h.featuredLoading.value} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
+            h.featuredLoading.value ? <ProductGrid loading /> :
+              <CatalogResults products={h.featured.value} templateFor={h.list.templateFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
           )}
         </section>
 
@@ -117,7 +117,8 @@ export default defineComponent({
             onClearSearch={l.clearSearch}
           />
           <div class="min-w-0 flex-1 space-y-6">
-            <CatalogFacetControls model={l.facets} retry={l.retryFilters} />
+            {(l.template.value !== 'standard' || l.facets.hasSelection.value || l.facets.routeError.value) &&
+              <CatalogFacetControls key={l.selectedCategory.value ?? 'all'} compact={l.template.value !== 'standard'} model={l.facets} retry={l.retryFilters} />}
             {l.categoryError.value && !l.blocked.value && <div role="alert" class="zs-card space-y-2 text-sm"><p>{t('catalogBrowse.categoriesFailed')}</p><Button size="sm" variant="secondary" onClick={() => void l.retryCategories()}>{t('catalogBrowse.retry')}</Button></div>}
             {!l.loading.value && (l.error.value || l.blocked.value) ? <CatalogListFeedback list={l} /> : l.loading.value ? (
               <div class="space-y-3">
@@ -140,14 +141,12 @@ export default defineComponent({
                 <div key={String(group.categoryId)} class="zs-card space-y-3 p-4 sm:p-5">
                   <h3 class="zs-title flex items-center gap-2 text-lg">
                     <span class="zs-sparkle text-sm">✦</span>
-                    {group.categoryName}
-                    <span class="zs-num text-xs text-muted">({group.products.length})</span>
+                    {group.categoryId && l.categoryMap.value.get(group.categoryId)?.slug
+                      ? <RouterLink to={{ name: 'category-products', params: { slug: l.categoryMap.value.get(group.categoryId)?.slug } }} class="hover:text-primary-text hover:underline">{group.categoryName}</RouterLink>
+                      : group.categoryName}
+                    <span class="zs-num text-xs text-muted">({l.selectedCategory.value === group.categoryId ? l.total.value : group.products.length})</span>
                   </h3>
-                  <div class="space-y-2">
-                    {group.products.map((p, i) => (
-                      <ProductListItem key={p.id} product={p} index={i} onClick={h.goToProduct} onQuickBuy={(x: Product) => h.quickBuy.show(x)} />
-                    ))}
-                  </div>
+                  <CatalogResults rows products={group.products} templateFor={l.templateFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
                 </div>
               ))
             )}
@@ -159,7 +158,7 @@ export default defineComponent({
 
     return () => (
       <div class="zs-page space-y-14 py-6">
-        {appStore.config?.theme?.show_home_hero !== false && <HomeHero carousel={h.banner} />}
+        {appStore.config?.theme?.show_home_hero !== false && (!h.isListMode.value || !h.list.selectedCategory.value) && <HomeHero carousel={h.banner} />}
         {h.isListMode.value ? listMode() : cardMode()}
         <ProductQuickBuy product={h.quickBuy.product.value} open={h.quickBuy.open.value} onClose={h.quickBuy.close} />
         {h.announcement.value && (

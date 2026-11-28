@@ -33,7 +33,7 @@ export function useHome() {
 
   const banner = useBannerCarousel()
   const quickBuy = useQuickBuy()
-  const list = useProductList({ pageSize: LIST_PAGE_SIZE, homeRouteName: 'home' })
+  const list = useProductList({ templates: () => appStore.config?.category_list_templates, pageSize: LIST_PAGE_SIZE, homeRouteName: 'home' })
   const groups = useProductListGroups(list.products, list.categoryMap)
 
   const featured = ref<Product[]>([])
@@ -84,7 +84,7 @@ export function useHome() {
   onMounted(async () => {
     await appStore.loadConfig()
     if (isListMode.value) await Promise.all([banner.loadBanners(), list.initialize()])
-    else await Promise.all([banner.loadBanners(), loadFeatured(), loadLatestPosts()])
+    else await Promise.all([banner.loadBanners(), list.loadCategories(), loadFeatured(), loadLatestPosts()])
     const a = appStore.config?.announcement
     if (a && shouldShow(a)) {
       announcement.value = a

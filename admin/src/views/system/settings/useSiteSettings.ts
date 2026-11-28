@@ -71,6 +71,7 @@ export function useSiteSettings() {
     scripts: [] as SiteScriptItem[],
     footer_links: [] as FooterLinkItem[],
     storefront_template: 'classic' as StorefrontTemplate,
+    category_list_templates: {} as Record<string, string>,
     template_mode: 'card' as 'card' | 'list',
     theme: createThemeForm(),
   })
@@ -119,6 +120,8 @@ export function useSiteSettings() {
     form.footer_links = normalizeFooterLinks(data.footer_links)
     form.template_mode = String(data.template_mode || 'card').trim() === 'list' ? 'list' : 'card'
     form.storefront_template = normalizeStorefrontTemplate(data.storefront_template)
+    form.category_list_templates = Object.fromEntries(Object.entries(asRecord(data.category_list_templates))
+      .filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
     form.theme = normalizeTheme(data.theme)
     // Existing vault installations saved classic colours while the storefront ignored the template.
     if (form.storefront_template !== 'classic' && form.theme.default_mode === 'system' && form.theme.effects.sakura && isClassicPalette(form.theme)) {
@@ -211,6 +214,7 @@ export function useSiteSettings() {
       footer_links: form.footer_links,
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
+      category_list_templates: { ...form.category_list_templates },
       theme: buildThemePayload(form.theme, raw.theme),
     }
   }

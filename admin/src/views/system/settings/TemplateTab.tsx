@@ -1,5 +1,8 @@
-import { defineComponent, type PropType } from 'vue'
+import { defineComponent, onMounted, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { adminAPI } from '@/api/admin'
+import type { AdminCategory } from '@/api/types'
+import { getLocalizedText } from '@/utils/format'
 import { CheckCircle2, Gem, LayoutGrid, Leaf, List, ShieldCheck, Sun } from 'lucide-vue-next'
 import { Card, cn, type IconComponent } from '@/components/ui'
 import type { SiteSettingsModel } from './useSiteSettings'
@@ -69,6 +72,17 @@ export default defineComponent({
   props: { model: { type: Object as PropType<SiteSettingsModel>, required: true } },
   setup(props) {
     const { t } = useI18n()
+    const categories = ref<AdminCategory[]>([])
+    const failed = ref(false)
+    const loadCategories = async () => {
+      try {
+        categories.value = (await adminAPI.getCategories()).data ?? []
+        failed.value = false
+      } catch {
+        failed.value = true
+      }
+    }
+    onMounted(loadCategories)
     return () => {
       const f = props.model.form
       return (
@@ -95,6 +109,22 @@ export default defineComponent({
                 { value: 'list', title: t('admin.settings.template.listMode'), desc: t('admin.settings.template.listModeDesc'), icon: List },
               ]}
             />
+          </Card>
+          <Card title={t('admin.settings.template.categoryLists')}>
+            {failed.value && <button type="button" class="text-primary" onClick={loadCategories}>{t('admin.settings.template.reloadCategories')}</button>}
+            <div class="grid gap-3 sm:grid-cols-2">
+              {categories.value.map(category => <label key={category.id} class="flex items-center justify-between gap-3 rounded-zs border border-line p-3">
+                <span>{getLocalizedText(category.name)}</span>
+                <select class="rounded-zs-sm bg-surface-strong p-2 text-fg" value={f.category_list_templates[category.id] ?? ''}
+                  onChange={(event: Event) => {
+                    const value = (event.target as HTMLSelectElement).value
+                    if (value) f.category_list_templates[category.id] = value
+                    else delete f.category_list_templates[category.id]
+                  }}>
+                  {['auto', 'standard', 'ip', 'sms'].map(key => <option value={key === 'auto' ? '' : key}>{t(`admin.settings.template.list_${key}`)}</option>)}
+                </select>
+              </label>)}
+            </div>
           </Card>
           <Card title={t('admin.settings.template.visibilityTitle')} description={t('admin.settings.template.visibilitySubtitle')}>
             <div class="grid gap-3 md:grid-cols-3">
