@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { catalogTemplate, productImageVisible } from '@/utils/catalogTemplates'
+import { catalogLayout, catalogTemplate, productImageVisible } from '@/utils/catalogTemplates'
 
 it('uses stable category assignments with parent inheritance and ordinary-product fallback', () => {
   const parent = { id: 2, slug: 'ip' }
@@ -30,4 +30,14 @@ it('inherits each surface separately, supports a child override, and omits empty
   expect(productImageVisible(product, 'detail', categories, config)).toBe(false)
   expect(productImageVisible({ ...product, images: [] }, 'list', categories, config)).toBe(false)
   expect(productImageVisible(product, 'list', categories, { category_list_templates: { 3: 'ip' } })).toBe(false)
+})
+
+it('applies layout per group and inherits parent choices independently from the template', () => {
+  const ip = { id: 1, slug: 'ip' }, city = { id: 2, parent_id: 1 }, sms = { id: 3, slug: 'sms' }
+  const categories = new Map([[1, ip], [3, sms]])
+  expect(catalogLayout(city, categories)).toBe('columns')
+  expect(catalogLayout(sms, categories)).toBe('columns')
+  expect(catalogLayout({ id: 4, slug: 'gpt' }, categories)).toBe('default')
+  expect(catalogLayout(city, categories, { category_list_layouts: { 1: 'rows' } })).toBe('rows')
+  expect(catalogLayout(city, categories, { category_list_layouts: { 1: 'rows', 2: 'columns' } })).toBe('columns')
 })

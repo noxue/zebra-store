@@ -1,3 +1,4 @@
+import { IpRenewalLookup } from '@/components/product/IpRenewalLookup'
 import { defineComponent } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -40,7 +41,7 @@ export default defineComponent({
             </div>
           ) : (
             h.featuredLoading.value ? <ProductGrid loading /> :
-              <CatalogResults products={h.featured.value} showImage={h.list.showListImage} templateFor={h.list.templateFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
+              <CatalogResults products={h.featured.value} showImage={h.list.showListImage} templateFor={h.list.templateFor} layoutFor={h.list.layoutFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
           )}
         </section>
 
@@ -118,7 +119,7 @@ export default defineComponent({
           />
           <div class="min-w-0 flex-1 space-y-6">
             {(l.template.value !== 'standard' || l.facets.hasSelection.value || l.facets.routeError.value) &&
-              <CatalogFacetControls key={l.selectedCategory.value ?? 'all'} compact={l.template.value !== 'standard'} model={l.facets} retry={l.retryFilters} />}
+              <CatalogFacetControls key={l.selectedCategory.value ?? 'all'} compact={l.template.value !== 'standard'} model={l.facets} retry={l.retryFilters} v-slots={l.template.value === 'ip' ? { actions: () => <IpRenewalLookup /> } : {}} />}
             {l.categoryError.value && !l.blocked.value && <div role="alert" class="zs-card space-y-2 text-sm"><p>{t('catalogBrowse.categoriesFailed')}</p><Button size="sm" variant="secondary" onClick={() => void l.retryCategories()}>{t('catalogBrowse.retry')}</Button></div>}
             {!l.loading.value && (l.error.value || l.blocked.value) ? <CatalogListFeedback list={l} /> : l.loading.value ? (
               <div class="space-y-3">
@@ -146,7 +147,7 @@ export default defineComponent({
                       : group.categoryName}
                     <span class="zs-num text-xs text-muted">({l.selectedCategory.value === group.categoryId ? l.total.value : group.products.length})</span>
                   </h3>
-                  <CatalogResults rows products={group.products} showImage={l.showListImage} templateFor={l.templateFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
+                  <CatalogResults rows products={group.products} showImage={l.showListImage} templateFor={l.templateFor} layoutFor={l.layoutFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
                 </div>
               ))
             )}

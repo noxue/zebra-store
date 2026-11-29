@@ -25,6 +25,29 @@ fn slugs(v: &Value) -> Vec<String> {
     s
 }
 
+#[tokio::test]
+async fn public_product_id_obeys_catalog_visibility() {
+    let app = TestApp::new().await;
+    let cat = category(&app, "ip", 0).await;
+    for active in [true, false] {
+        let p = product(
+            &app,
+            cat,
+            if active { "visible" } else { "hidden" },
+            json!({"is_active":active}),
+        )
+        .await;
+        let response = app
+            .call("GET", &format!("{PUBLIC}/by-id/{}", id_of(&p)), None, None)
+            .await;
+        if active {
+            assert_eq!(data(&response)["id"], p["id"]);
+        } else {
+            assert_eq!(response["status_code"], 404);
+        }
+    }
+}
+
 // ORD-09 (3)
 #[tokio::test]
 async fn visibility_follows_product_and_category_state() {

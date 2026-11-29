@@ -42,6 +42,12 @@ try {
   const json=async(route,data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
   await context.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url()),q=url.searchParams;
+   if(url.href==='https://ip.xiaodianpu.cc/api/v1/portal/renewal-product'){
+    const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Content-Type'};
+    if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+    const body=req.postDataJSON();assert.equal(body.card,'TEST-LOOKUP');assert(!req.headers().cookie);
+    await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify({product_id:101})});return;
+   }
    if(url.origin!==origin){unexpected.push(url.origin);await route.abort();return;}
    if(req.method()!=='GET'){writes.push(url.pathname);await json(route,{status_code:405,msg:'Read-only fixture',data:null},405);return;}
    if(url.pathname.startsWith('/api/v1/')){
@@ -61,6 +67,11 @@ try {
      if(q.get('option_search'))items=items.filter(row=>row.label['zh-CN'].includes(q.get('option_search')));
      const page=Number(q.get('page')||1),size=Number(q.get('page_size')||20),total=items.length;
      await json(route,{...envelope(items.slice((page-1)*size,page*size)),pagination:{page,page_size:size,total,total_page:Math.ceil(total/size)}});return;
+    }
+    if(url.pathname==='/api/v1/public/products/by-id/101'){await json(route,envelope(initial[0]));return;}
+    if(url.pathname==='/api/v1/guest/orders/TST-ORDER'){
+     assert(req.headers().authorization?.startsWith('Guest '));
+     await json(route,envelope({order_no:'TST-ORDER',status:'delivered',items:[{product_id:101}]}));return;
     }
     if(url.pathname==='/api/v1/public/products/us-ip'){await json(route,envelope(initial[0]));return;}
     if(url.pathname==='/api/v1/public/products'){
@@ -168,13 +179,34 @@ try {
    const ipList=page.locator('[data-list-template="ip"]').first();
    await page.waitForURL('**/categories/ip');
    await ipList.getByRole('button',{name:/选套餐/}).first().waitFor();
+   assert.equal(await ipList.getAttribute('data-list-layout'),'columns');
+   const tracks=await ipList.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
+   assert(width<768 ? tracks===2 : tracks>=3);
+   const trigger=controls().getByRole('button',{name:'续费套餐',exact:true});
+   assert((await trigger.boundingBox()).x>=0 && (await trigger.boundingBox()).x+(await trigger.boundingBox()).width<=width);
+   for(const how of ['card','order','both']){
+    await trigger.click();
+    const sheet=page.getByRole('dialog');await sheet.waitFor();
+    if(how!=='card'){
+     await sheet.getByLabel('原订单号').fill('TST-ORDER');await sheet.getByLabel('下单邮箱').fill('test@example.invalid');await sheet.getByLabel('查单密码').fill('test-fixture');
+    }
+    if(how!=='order')await sheet.getByLabel('原 IP 卡密').fill('TEST-LOOKUP');
+    await sheet.getByRole('button',{name:'查找续费商品'}).click();
+    await sheet.getByText('美国IP服务',{exact:true}).waitFor();
+    if(how==='card')await page.screenshot({path:path.join(artifacts,`renewal-${mode}-${width}.png`),animations:'disabled'});
+    assert.equal(await sheet.getByText('加拿大IP服务',{exact:true}).count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+    await page.keyboard.press('Escape');
+   }
    await controls().getByRole('button',{name:'IP类型',exact:true}).click();
    await field('IP类型').getByRole('button',{name:/原生IP/}).click();
    await page.waitForURL('**/*facet_ip_type=native*');
    await ipList.getByRole('button',{name:/选套餐/}).first().click();
    await page.getByRole('dialog').waitFor();
    await page.keyboard.press('Escape');
-   await page.screenshot({path:path.join(artifacts,`ip-template-${mode}-${width}.png`)});
+   await page.getByRole('dialog').waitFor({state:'hidden'});
+   await trigger.scrollIntoViewIfNeeded();
+   await page.screenshot({path:path.join(artifacts,`ip-template-${mode}-${width}.png`),animations:'disabled'});
    let rows=await ipList.locator('.zs-catalog-row').evaluateAll(rows=>rows.filter(el=>el.getBoundingClientRect().bottom<=innerHeight && el.getBoundingClientRect().top>=0).length);
    assert(rows>=3, 'Expected several visible IP offers: '+rows);
    await nav.getByRole('button',{name:'接码服务',exact:true}).click();

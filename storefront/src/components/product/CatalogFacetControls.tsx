@@ -20,7 +20,7 @@ export const CatalogFacetControls = defineComponent({
     mobile: Boolean,
   },
   emits: { apply: () => true },
-  setup(props, { emit }) {
+  setup(props, { emit, slots }) {
     const { t } = useI18n()
     const { getLocalizedText } = useLocalized()
     const id = useId()
@@ -28,7 +28,7 @@ export const CatalogFacetControls = defineComponent({
     const expanded = reactive<Record<string, boolean>>({})
     return () => {
       const f = props.model
-      if (!f.capabilityLoading.value && !f.capabilityError.value && !f.hasSelection.value && !f.routeError.value && f.visibleKeys.value.length === 0) return null
+      if (!slots.actions && !f.capabilityLoading.value && !f.capabilityError.value && !f.hasSelection.value && !f.routeError.value && f.visibleKeys.value.length === 0) return null
       return (
         <section aria-label={t('catalogBrowse.title')} class={cn('min-w-0', props.compact ? 'space-y-2' : 'zs-card space-y-3 p-4 sm:p-5')}>
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -42,7 +42,7 @@ export const CatalogFacetControls = defineComponent({
                 {t(`catalogBrowse.dimensions.${key}`)}{chosen && ' · ' + (field.selected ? getLocalizedText(field.selected.label) : t('catalogBrowse.resolving'))}
                 <ChevronDown aria-hidden="true" class="size-3" />
               </button>
-            })}</div>}
+            })}{slots.actions?.()}</div>}
             {(f.hasSelection.value || f.routeError.value) && <Button size="sm" class="min-h-11" variant="ghost" disabled={!f.initialized.value} onClick={f.clear}>{t('catalogBrowse.clear')}</Button>}
           </div>
           {!props.compact && <p class="text-xs leading-relaxed text-muted">{t('catalogBrowse.hint')}</p>}

@@ -757,6 +757,26 @@ impl ProductService {
         })
     }
 
+    /// Resolve an old order item through the current tenant's public catalog.
+    pub async fn get_public_by_id_for(
+        &self,
+        tenant: &ResellerTenant,
+        id: Id,
+    ) -> Result<PublicProduct> {
+        let product = self
+            .d
+            .products
+            .get(id, SkuScope::Active)
+            .await
+            .map_err(|e| e.or_internal("error.product_fetch_failed"))?
+            .ok_or_else(not_found)?;
+        let current = self.get_public_for(tenant, &product.slug).await?;
+        if current.id != id {
+            return Err(not_found());
+        }
+        Ok(current)
+    }
+
     /// Product page as seen on `tenant` (LQA-R1): a product the reseller unlisted is
     /// `error.product_not_found`, exactly like an inactive one.
     pub async fn get_public_for(

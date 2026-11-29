@@ -20,6 +20,7 @@ export const configAPI = {
 
 export const productAPI = {
   list: (params?: ProductListParams) => api.get<Product[]>('/public/products', { params }),
+  byId: (id: number) => api.get<Product>(`/public/products/by-id/${id}`),
   detail: (slug: string) => api.get<Product>(`/public/products/${encodeURIComponent(slug)}`),
 }
 

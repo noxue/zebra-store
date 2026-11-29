@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { categoryAPI, productAPI } from '@/api/catalog'
 import type { Category, Product, ProductListParams, SiteConfig } from '@/api/types'
 import { buildCategoryGroups, createCategoryMap, normalizeCategoryParentId, type PublicCategory } from '@/utils/category'
-import { catalogTemplate, productImageVisible, templateDimensions } from '@/utils/catalogTemplates'
+import { catalogLayout, catalogTemplate, productImageVisible, templateDimensions } from '@/utils/catalogTemplates'
 import { debounce } from '@/utils/debounce'
 import { CatalogResponseError, catalogReadError, type CatalogReadError } from '@/utils/catalogReadError'
 import { parseFacetQuery, withoutFacetQuery } from '@/utils/catalogFacets'
@@ -34,6 +34,7 @@ export function useProductList(options: UseProductListOptions = {}) {
   const selectedCategory = ref<number | null>(null)
   const searchQuery = ref('')
   const categoryMap = computed(() => createCategoryMap(categories.value as PublicCategory[]))
+  const layoutFor = (product: Product) => catalogLayout(categoryMap.value.get(product.category_id ?? product.category?.id ?? 0) ?? product.category ?? undefined, categoryMap.value, options.config?.())
   const templateFor = (id: number | null, fallback?: Category | null) => catalogTemplate(categoryMap.value.get(id ?? 0) ?? fallback ?? undefined, categoryMap.value, options.config?.()?.category_list_templates)
   const showListImage = (product: Product) => productImageVisible(product, 'list', categoryMap.value, options.config?.())
   const showDetailImage = (product: Product | null) => productImageVisible(product, 'detail', categoryMap.value, options.config?.())
@@ -270,6 +271,7 @@ export function useProductList(options: UseProductListOptions = {}) {
     ready,
     template,
     templateFor,
+    layoutFor,
     showListImage,
     showDetailImage,
     error,

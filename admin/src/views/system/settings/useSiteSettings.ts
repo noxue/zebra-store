@@ -72,6 +72,7 @@ export function useSiteSettings() {
     footer_links: [] as FooterLinkItem[],
     storefront_template: 'classic' as StorefrontTemplate,
     category_product_images: {} as Record<string, Partial<Record<'list' | 'detail', boolean>>>,
+    category_list_layouts: {} as Record<string, string>,
     category_list_templates: {} as Record<string, string>,
     template_mode: 'card' as 'card' | 'list',
     theme: createThemeForm(),
@@ -121,6 +122,8 @@ export function useSiteSettings() {
     form.footer_links = normalizeFooterLinks(data.footer_links)
     form.template_mode = String(data.template_mode || 'card').trim() === 'list' ? 'list' : 'card'
     form.storefront_template = normalizeStorefrontTemplate(data.storefront_template)
+    form.category_list_layouts = Object.fromEntries(Object.entries(asRecord(data.category_list_layouts))
+      .filter((entry): entry is [string, string] => entry[1] === 'rows' || entry[1] === 'columns'))
     form.category_list_templates = Object.fromEntries(Object.entries(asRecord(data.category_list_templates))
       .filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
     form.category_product_images = {}
@@ -224,6 +227,7 @@ export function useSiteSettings() {
       footer_links: form.footer_links,
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
+      category_list_layouts: { ...form.category_list_layouts },
       category_list_templates: { ...form.category_list_templates },
       category_product_images: Object.fromEntries(Object.entries(form.category_product_images)
         .filter(([, images]) => Object.keys(images).length > 0)),

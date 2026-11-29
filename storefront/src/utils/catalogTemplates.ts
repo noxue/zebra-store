@@ -22,6 +22,16 @@ export function catalogTemplate(category: PublicCategory | undefined, categories
   return 'standard'
 }
 
+export type CatalogLayout = 'default' | 'rows' | 'columns'
+
+export function catalogLayout(category: PublicCategory | undefined, categories: Map<number, PublicCategory>, config?: SiteConfig | null): CatalogLayout {
+  for (const id of [category?.id, category?.parent_id]) {
+    const layout = id && config?.category_list_layouts?.[id]
+    if (layout === 'rows' || layout === 'columns') return layout
+  }
+  return catalogTemplate(category, categories, config?.category_list_templates) === 'standard' ? 'default' : 'columns'
+}
+
 /** Image settings inherit independently for the catalog and purchase views. */
 export function productImageVisible(
   product: Pick<Product, 'category' | 'category_id' | 'images'> | null,

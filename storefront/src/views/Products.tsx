@@ -1,3 +1,4 @@
+import { IpRenewalLookup } from '@/components/product/IpRenewalLookup'
 import { defineComponent, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -62,7 +63,7 @@ export default defineComponent({
           />
           <main class="min-w-0 flex-1 space-y-6">
             {(l.template.value !== 'standard' || l.facets.hasSelection.value || l.facets.routeError.value) &&
-              <CatalogFacetControls key={l.selectedCategory.value ?? 'all'} compact={l.template.value !== 'standard'} model={l.facets} retry={l.retryFilters} />}
+              <CatalogFacetControls key={l.selectedCategory.value ?? 'all'} compact={l.template.value !== 'standard'} model={l.facets} retry={l.retryFilters} v-slots={l.template.value === 'ip' ? { actions: () => <IpRenewalLookup /> } : {}} />}
             {l.categoryError.value && !l.blocked.value && <div role="alert" class="zs-card space-y-2 text-sm"><p>{t('catalogBrowse.categoriesFailed')}</p><Button size="sm" variant="secondary" onClick={() => void l.retryCategories()}>{t('catalogBrowse.retry')}</Button></div>}
             {!l.loading.value && (l.error.value || l.blocked.value) ? <CatalogListFeedback list={l} /> : !l.loading.value && l.products.value.length === 0 ? (
               <div class="zs-card">
@@ -76,7 +77,7 @@ export default defineComponent({
               </div>
             ) : (
               l.loading.value ? <ProductGrid loading cols="narrow" skeletonCount={6} /> :
-                <CatalogResults narrow products={l.products.value} showImage={l.showListImage} templateFor={l.templateFor}
+                <CatalogResults narrow products={l.products.value} showImage={l.showListImage} templateFor={l.templateFor} layoutFor={l.layoutFor}
                   onOpen={slug => void router.push({ name: 'product-detail', params: { slug } })} onQuickBuy={quickBuy.show} />
             )}
             <Pagination page={l.currentPage.value} totalPages={l.totalPages.value} onChange={l.changePage} />

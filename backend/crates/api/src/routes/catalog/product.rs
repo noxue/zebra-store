@@ -24,6 +24,7 @@ use crate::state::AppState;
 pub(super) fn public() -> Routes {
     Routes::new("/public")
         .get("/products", public_products)
+        .get("/products/by-id/{id}", public_product_by_id)
         .get("/products/{slug}", public_product)
 }
 
@@ -75,6 +76,18 @@ async fn public_products(
         )
         .await?;
     Ok(Paged(page.items, Pagination::new(req, page.total)))
+}
+
+async fn public_product_by_id(
+    State(s): State<AppState>,
+    TenantCtx(tenant): TenantCtx,
+    PathId(id): PathId,
+) -> ApiResult<Data<PublicProduct>> {
+    ok(s.svc
+        .catalog
+        .product
+        .get_public_by_id_for(&tenant, id)
+        .await?)
 }
 
 async fn public_product(

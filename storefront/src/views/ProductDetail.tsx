@@ -1,3 +1,4 @@
+import { IpRenewalLookup } from '@/components/product/IpRenewalLookup'
 import { defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -119,6 +120,7 @@ export default defineComponent({
                     </div>
                   )}
                   <h1 class="zs-title text-3xl leading-tight text-fg sm:text-4xl">{pd.title.value}</h1>
+                  {pd.isIp.value && <IpRenewalLookup />}
                   <ProductBadges product={p} size="sm" />
                 </div>
                 <PriceBlock engine={pd} />

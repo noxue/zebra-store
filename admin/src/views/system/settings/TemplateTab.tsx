@@ -113,7 +113,7 @@ export default defineComponent({
           <Card title={t('admin.settings.template.categoryLists')} description={t('admin.settings.template.imageDefaults')}>
             {failed.value && <button type="button" class="text-primary" onClick={loadCategories}>{t('admin.settings.template.reloadCategories')}</button>}
             <div class="divide-y divide-line">
-              {categories.value.map(category => <fieldset key={category.id} class="grid gap-2 py-3 sm:grid-cols-3">
+              {categories.value.map(category => <fieldset key={category.id} class="grid gap-2 py-3 sm:grid-cols-2 lg:grid-cols-4">
                 <legend class="float-left col-span-full mb-1 font-semibold text-fg">{getLocalizedText(category.name)}</legend>
                 <label class="flex flex-col gap-1 text-xs text-muted">
                   {t('admin.settings.template.listTemplate')}
@@ -124,6 +124,19 @@ export default defineComponent({
                       else delete f.category_list_templates[category.id]
                     }}>
                     {['auto', 'standard', 'ip', 'sms'].map(key => <option key={key} value={key === 'auto' ? '' : key}>{t(`admin.settings.template.list_${key}`)}</option>)}
+                  </select>
+                </label>
+                <label class="flex flex-col gap-1 text-xs text-muted">
+                  {t('admin.settings.template.arrangement')}
+                  <select class="rounded-zs-sm border border-line bg-surface-strong p-2 text-sm text-fg" value={f.category_list_layouts[category.id] ?? ''}
+                    onChange={(event: Event) => {
+                      const value = (event.target as HTMLSelectElement).value
+                      if (value) f.category_list_layouts[category.id] = value
+                      else delete f.category_list_layouts[category.id]
+                    }}>
+                    <option value="">{t('admin.settings.template.list_auto')}</option>
+                    <option value="columns">{t('admin.settings.template.columns')}</option>
+                    <option value="rows">{t('admin.settings.template.rows')}</option>
                   </select>
                 </label>
                 {(['list', 'detail'] as const).map(surface => {

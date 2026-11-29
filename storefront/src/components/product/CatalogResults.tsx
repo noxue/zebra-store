@@ -2,7 +2,7 @@ import { computed, defineComponent, type PropType } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type { Category, Product } from '@/api/types'
-import type { CatalogTemplate } from '@/utils/catalogTemplates'
+import type { CatalogLayout, CatalogTemplate } from '@/utils/catalogTemplates'
 import { activeSkus, hasPromotionPrice, isProductSoldOut, productDisplayPrice } from '@/utils/productPricing'
 import { amountToCents, centsToAmount } from '@/utils/money'
 import { useLocalized } from '@/composables/useLocalized'
@@ -17,6 +17,7 @@ export const CatalogResults = defineComponent({
   props: {
     products: { type: Array as PropType<Product[]>, required: true },
     showImage: { type: Function as PropType<(product: Product) => boolean>, required: true },
+    layoutFor: { type: Function as PropType<(product: Product) => CatalogLayout>, required: true },
     templateFor: { type: Function as PropType<(id: number | null, fallback?: Category | null) => CatalogTemplate>, required: true },
     rows: Boolean,
     narrow: Boolean,
@@ -27,12 +28,13 @@ export const CatalogResults = defineComponent({
     const { getLocalizedText, formatPrice } = useLocalized()
     const { getStockStatusLabel } = useProductLabels()
     const groups = computed(() => {
-      const runs: { type: CatalogTemplate; items: Product[] }[] = []
+      const runs: { type: CatalogTemplate; layout: CatalogLayout; items: Product[] }[] = []
       for (const product of props.products) {
         const type = props.templateFor(product.category_id ?? product.category?.id ?? null, product.category)
+        const layout = props.layoutFor(product)
         const last = runs.at(-1)
-        if (last?.type === type) last.items.push(product)
-        else runs.push({ type, items: [product] })
+        if (last?.type === type && last.layout === layout) last.items.push(product)
+        else runs.push({ type, layout, items: [product] })
       }
       return runs
     })
@@ -41,12 +43,12 @@ export const CatalogResults = defineComponent({
       .map(value => typeof value === 'string' ? value : value && typeof value === 'object' ? getLocalizedText(value as Record<string, unknown>) : '')
       .filter(Boolean))].join(' / ')
     const detail = (p: Product) => ({ name: 'product-detail', params: { slug: p.slug } })
-    return () => groups.value.map(({ type, items }) => {
+    return () => groups.value.map(({ type, layout, items }) => {
       const key = items[0]!.id
-      if (type === 'standard') return props.rows
+      if (type === 'standard') return (layout === 'rows' || (layout === 'default' && props.rows))
         ? <div key={key} class="space-y-2">{items.map((p, index) => <ProductListItem showImage={props.showImage(p)} key={p.id} product={p} index={index} onClick={slug => emit('open', slug)} onQuickBuy={p => emit('quickBuy', p)} />)}</div>
         : <ProductGrid showImage={props.showImage} key={key} products={items} cols={props.narrow ? 'narrow' : undefined} onOpen={slug => emit('open', slug)} onQuickBuy={p => emit('quickBuy', p)} />
-      return <div key={key} class={['zs-catalog', 'zs-catalog-' + type]} data-list-template={type}>
+      return <div key={key} class={['zs-catalog', 'zs-catalog-' + type, { 'zs-catalog-columns': layout === 'columns' }]} data-list-template={type} data-list-layout={layout}>
         <div class="zs-catalog-head" aria-hidden="true">
           <span>{t('catalogBrowse.' + (type === 'ip' ? 'locationLine' : 'smsProject'))}</span>
           <span>{t('catalogBrowse.term')}</span>{type === 'ip' && <span>{t('catalogBrowse.purpose')}</span>}

@@ -116,6 +116,7 @@ export interface ConfigPaymentChannel {
 }
 
 export interface SiteConfig {
+  category_list_layouts?: Record<string, string>
   category_product_images?: Record<string, Partial<Record<'list' | 'detail', boolean>>>
   category_list_templates?: Record<string, string>
   brand?: {

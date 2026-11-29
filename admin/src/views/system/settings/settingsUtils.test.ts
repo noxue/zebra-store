@@ -73,6 +73,13 @@ describe('settingsUtils: theme', () => {
     expect(settings.buildSitePayload()).toMatchObject({ template_mode: 'list', category_list_templates: { 9: 'standard' } })
     expect(settings.buildSitePayload().category_list_templates).not.toHaveProperty('8')
   })
+  it('loads per-category layouts and removes an override when inheritance is restored', () => {
+    const settings = useSiteSettings()
+    settings.loadSite({ template_mode: 'list', category_list_layouts: { 1: 'columns', 2: 'rows', 3: 'invalid' } })
+    expect(settings.form.category_list_layouts).toEqual({ 1: 'columns', 2: 'rows' })
+    delete settings.form.category_list_layouts[2]
+    expect(settings.buildSitePayload().category_list_layouts).toEqual({ 1: 'columns' })
+  })
   it('round trips independent category image settings and removes reset overrides', () => {
     const settings = useSiteSettings()
     settings.loadSite({ category_product_images: { 2: { list: false, detail: true }, 3: { detail: false }, 4: null } })

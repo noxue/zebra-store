@@ -25,3 +25,29 @@
   .zs-catalog-term, .zs-catalog-purpose, .zs-catalog-stock { font-size: .76rem; }
   .zs-catalog-price { margin-inline-start: auto; }
 }
+
+.zs-catalog-columns {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: .65rem;
+}
+.zs-catalog-columns .zs-catalog-head { display: none; }
+.zs-catalog-columns .zs-catalog-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  grid-column: auto;
+  min-width: 0;
+  gap: .2rem;
+  padding: .7rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-zs-sm, .45rem);
+}
+.zs-catalog-columns .zs-catalog-name { flex-basis: auto; line-height: 1.35; }
+.zs-catalog-columns .zs-catalog-network { display: block; margin: .15rem 0; }
+.zs-catalog-columns .zs-catalog-price { margin: auto 0 0; padding-top: .35rem; text-align: start; }
+.zs-catalog-columns .zs-catalog-buy { margin-top: .25rem; }
+@media (max-width: 40rem) {
+  .zs-catalog-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+  .zs-catalog-columns .zs-catalog-row { padding: .5rem; }
+}
