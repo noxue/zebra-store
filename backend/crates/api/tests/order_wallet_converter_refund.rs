@@ -63,6 +63,16 @@ async fn renewals(
 ) -> Json<Value> {
     auth(&headers);
     s.renewal_calls.lock().unwrap().push(body.clone());
+    // Deliberately over-disclosing fixture: a public identifier must still return only a product.
+    if let Some(id) = body["locator"]
+        .as_str()
+        .and_then(|v| v.strip_prefix("workstation-"))
+        .and_then(|v| v.parse::<i64>().ok())
+    {
+        return Json(
+            json!({"product_id":id,"targets":[{"reference":"private-fixture","label":"fixture","expires_unix":2100000000}],"next_offset":2}),
+        );
+    }
     let matched = body["credential"].is_null() || body["credential"] == "fixture-voucher";
     let targets = if matched && body["targets"] == true {
         json!([{"reference":"opaque-handle","label":"Workstation 7","expires_unix":2100000000}])
@@ -831,4 +841,71 @@ async fn renewal_resolves_only_enabled_owned_and_bound_products() {
         app.call("GET", &discover, None, &Auth::None).await["data"],
         false
     );
+}
+
+#[tokio::test]
+async fn public_locator_only_reveals_visible_products_for_opted_in_categories() {
+    let f = Box::pin(Fixture::new()).await;
+    let app = &f.app;
+    let binding = app
+        .services
+        .integration
+        .card_converters
+        .bindings(None)
+        .await
+        .unwrap()
+        .remove(0);
+    let id = binding.product_id;
+    let category = app.category;
+    let public = "/api/v1/public/renewals/lookup";
+    let leaf = &app.children(f.parent).await[0].order_no;
+    let owner = format!("/api/v1/orders/{leaf}/renewals/lookup");
+    let locator = format!("workstation-{id}");
+    let q = json!({"category_id":category,"locator":locator});
+    for enabled in [false, true] {
+        let mut registration = json!({"converter_id":binding.converter_id,"portal_url":"https://subscriptions.example.test/extend"});
+        if enabled {
+            registration["locator_label"] = json!("Workstation number");
+        }
+        app.set_setting(
+            "site_config",
+            json!({"category_renewal_services":{category.to_string():registration}}),
+        )
+        .await;
+        let body = app.call("POST", public, Some(q.clone()), &Auth::None).await;
+        assert_eq!(
+            body["data"],
+            json!({"product_id":enabled.then_some(id),"targets":[],"next_offset":null})
+        );
+    }
+    for (field, value) in [
+        ("targets", json!(true)),
+        ("credential", json!("voucher")),
+        ("offset", json!(1)),
+        ("product_id", json!(id)),
+    ] {
+        let mut mixed = q.clone();
+        mixed[field] = value;
+        assert_ne!(
+            app.call("POST", public, Some(mixed), &Auth::None).await["status_code"],
+            0
+        );
+    }
+    assert_ne!(
+        app.call(
+            "POST",
+            &owner,
+            Some(q.clone()),
+            &Auth::Bearer(f.token.clone())
+        )
+        .await["status_code"],
+        0
+    );
+    let (other, _) = app.product("locator-unbound", json!({})).await;
+    let unrelated = json!({"category_id":category,"locator":format!("workstation-{other}")});
+    assert!(
+        app.call("POST", public, Some(unrelated), &Auth::None).await["data"]["product_id"]
+            .is_null()
+    );
+    assert_eq!(f.converter.renewal_calls.lock().unwrap().len(), 2);
 }

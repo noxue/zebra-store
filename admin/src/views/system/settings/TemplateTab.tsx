@@ -159,6 +159,11 @@ export default defineComponent({
                   {t('admin.settings.template.renewalPortal')}
                   <input class="rounded-zs-sm border border-line p-2 text-sm text-fg" type="url" placeholder="https://" value={f.category_renewal_services[category.id]?.portal_url} onInput={(event:Event)=>{f.category_renewal_services[category.id]!.portal_url=(event.target as HTMLInputElement).value.trim()}} />
                 </label>}
+                {f.category_renewal_services[category.id] && <label class="flex flex-col gap-1 text-xs text-muted">
+                  {t('admin.settings.template.locatorLabel')}
+                  <input class="rounded-zs-sm border border-line p-2 text-sm text-fg" maxlength={48} value={f.category_renewal_services[category.id]?.locator_label ?? ''}
+                    onInput={(event: Event) => { f.category_renewal_services[category.id]!.locator_label = (event.target as HTMLInputElement).value.trim() }} />
+                </label>}
                 {(['term','purpose'] as const).map(key=><label class="flex flex-col gap-1 text-xs text-muted">
                   {t('admin.settings.template.field_'+key)}
                   <input class="rounded-zs-sm border border-line p-2 text-sm text-fg" value={f.category_catalog_fields[category.id]?.[key] ?? ''} onInput={(event:Event)=>{

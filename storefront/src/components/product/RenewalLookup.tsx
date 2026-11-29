@@ -37,9 +37,11 @@ export const RenewalLookup = defineComponent({
     }, { immediate: true })
     const open = ref(route.query.renewal === '1'), busy = ref(false), guest = ref(false)
     const orderNo = ref(''), card = ref(''), email = ref(''), password = ref('')
+    const locatorMode = ref(false), locator = ref('')
+    const locatorLabel = computed(() => app.config?.category_renewal_services?.[props.categoryId]?.locator_label?.trim())
     const feedback = ref(''), matches = ref<Product[]>([])
     const guestOrder = computed(() => !!orderNo.value.trim() && (!auth.isAuthenticated || guest.value))
-    const ready = computed(() => (orderNo.value.trim() || card.value.trim()) && (!guestOrder.value || (email.value.trim() && password.value.trim())))
+    const ready = computed(() => locatorMode.value ? Boolean(locator.value.trim()) : (orderNo.value.trim() || card.value.trim()) && (!guestOrder.value || (email.value.trim() && password.value.trim())))
     let current: AbortController | undefined
     let records: ReturnType<typeof deliveredItems> = []
     let proof = ''
@@ -70,6 +72,8 @@ export const RenewalLookup = defineComponent({
     }
     function close() {
       reset()
+      locatorMode.value = false
+      locator.value = ''
       open.value = false
       orderNo.value = card.value = email.value = password.value = ''
       guest.value = false
@@ -81,7 +85,8 @@ export const RenewalLookup = defineComponent({
       const request = new AbortController()
       current = request
       busy.value = true
-      const no = orderNo.value.trim(), secret = card.value.trim()
+      const locating = locatorMode.value
+      const no = locating ? '' : orderNo.value.trim(), secret = locating ? '' : card.value.trim()
       try {
         let entries: ReturnType<typeof deliveredItems> = []
         if (no) {
@@ -93,8 +98,8 @@ export const RenewalLookup = defineComponent({
           entries = deliveredItems(response.data)
           if (!entries.length) { feedback.value = 'empty'; return }
         }
-        const guestAuth = guestOrder.value ? { email: email.value.trim(), order_password: password.value } : undefined
-        const query = { category_id: props.categoryId, ...(secret ? { credential: secret } : {}), targets: false, offset: 0 }
+        const guestAuth = !locating && guestOrder.value ? { email: email.value.trim(), order_password: password.value } : undefined
+        const query = { category_id: props.categoryId, ...(secret ? { credential: secret } : {}), ...(locating ? { locator: locator.value.trim() } : {}), targets: false, offset: 0 }
         const accepted = []
         if (no) {
           for (const entry of entries) {
@@ -112,7 +117,7 @@ export const RenewalLookup = defineComponent({
         }))
         if (request.signal.aborted) return
         matches.value = products.filter((p): p is Product => !!p && p.category_id === props.categoryId && activeSkus(p).length > 0)
-        feedback.value = matches.value.length ? 'matched' : 'empty'
+        feedback.value = matches.value.length ? (locating ? 'locatorMatch' : 'matched') : (locating ? 'locatorEmpty' : 'empty')
         if (matches.value.length) {
           records = accepted
           proof = secret
@@ -171,17 +176,25 @@ export const RenewalLookup = defineComponent({
       <Button size="sm" variant="outline" class="min-h-11" onClick={() => { open.value = true }}><RotateCw aria-hidden="true" class="size-4" />{t('serviceRenewal.title')}</Button>
       <Modal open={open.value} sheet title={t('serviceRenewal.title')} onClose={close}>
         <form class="grid gap-3" onSubmit={e => { e.preventDefault(); void search() }}>
-          <p class="text-sm text-muted">{t('serviceRenewal.hint')}</p>
+          <p class="text-sm text-muted">{t(locatorMode.value ? 'serviceRenewal.locatorHelp' : 'serviceRenewal.hint')}</p>
+          {locatorMode.value ? <label class="grid gap-1 text-sm font-medium text-fg">{locatorLabel.value}
+            <Input maxlength={128} autocomplete="off" modelValue={locator.value} onUpdate:modelValue={next => { reset(); locator.value = next }} />
+          </label> : <>
           {field('order', orderNo, 'text', 128)}
           {auth.isAuthenticated && orderNo.value && <label class="flex min-h-11 items-center gap-2"><input type="checkbox" checked={guest.value} onChange={() => { reset(); guest.value = !guest.value }} />{t('serviceRenewal.guest')}</label>}
           {guestOrder.value && <>{field('email', email, 'email', 254)}{field('password', password, 'password', 128)}</>}
-          {field('card', card, 'password', 4096)}
+          {field('card', card, 'password', 4096)}</>}
           <Button type="submit" disabled={!ready.value || busy.value} loading={busy.value}>{t('serviceRenewal.search')}</Button>
+          {locatorLabel.value && <button type="button" class="min-h-11 text-start text-sm text-primary-text" onClick={() => {
+            reset()
+            locatorMode.value = !locatorMode.value
+            orderNo.value = card.value = email.value = password.value = locator.value = ''
+          }}>{locatorMode.value ? t('serviceRenewal.useProof') : t('serviceRenewal.useLocator', { label: locatorLabel.value })}</button>}
         </form>
         {feedback.value && <p role="status" class="mt-4 text-sm text-fg">{t('serviceRenewal.' + feedback.value)}</p>}
         {matches.value.map(p => <div key={p.id} class="mt-2 grid gap-2 rounded-zs border border-line p-3">
           <strong>{getLocalizedText(p.title)}</strong>
-          <Button variant="outline" disabled={finding.value} onClick={() => void findOriginal(p)}>{t('serviceRenewal.findTarget')}</Button>
+          {!locatorMode.value && <Button variant="outline" disabled={finding.value} onClick={() => void findOriginal(p)}>{t('serviceRenewal.findTarget')}</Button>}
           {targetProduct.value === p.id && <div aria-live="polite" class="grid gap-2">
             <span class="text-sm text-muted">{t('serviceRenewal.' + (finding.value ? 'looking' : targetStatus.value || 'looking'))}</span>
             {targets.value.map(item => <button type="button" class="grid min-h-11 gap-1 rounded-zs-sm border border-primary/30 bg-primary-soft p-3 text-start" onClick={() => useTarget(item, p)}>

@@ -197,6 +197,9 @@ pub trait ConverterRepo: Send + Sync {
 /// Optional renewal protocol. Only an authenticated merchant can assert ownership of an order.
 #[derive(Serialize)]
 pub struct RenewalLookup {
+    /// Public product discovery only. Never proves ownership or authorizes a target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locator: Option<String>,
     pub credential: Option<String>,
     pub order_no: Option<String>,
     pub product_id: Option<Id>,

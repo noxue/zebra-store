@@ -116,6 +116,7 @@ export interface ConfigPaymentChannel {
 }
 
 export interface RenewalQuery {
+  locator?: string
   category_id: number
   product_id?: number
   credential?: string
@@ -127,7 +128,7 @@ export interface RenewalResult { product_id: number | null; targets: RenewalTarg
 
 export interface SiteConfig {
   category_catalog_fields?: Record<string, {term?: string; purpose?: string}>
-  category_renewal_services?: Record<string, { converter_id: number; portal_url: string }>
+  category_renewal_services?: Record<string, { converter_id: number; portal_url: string; locator_label?: string }>
   category_list_layouts?: Record<string, string>
   category_product_images?: Record<string, Partial<Record<'list' | 'detail', boolean>>>
   category_list_templates?: Record<string, string>

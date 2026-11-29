@@ -72,7 +72,7 @@ export function useSiteSettings() {
     footer_links: [] as FooterLinkItem[],
     storefront_template: 'classic' as StorefrontTemplate,
     category_product_images: {} as Record<string, Partial<Record<'list' | 'detail', boolean>>>,
-    category_renewal_services: {} as Record<string,{converter_id:number;portal_url:string}>,
+    category_renewal_services: {} as Record<string,{converter_id:number;portal_url:string;locator_label?:string}>,
     category_catalog_fields: {} as Record<string,{term:string;purpose:string}>,
     category_list_layouts: {} as Record<string, string>,
     category_list_templates: {} as Record<string, string>,
@@ -126,7 +126,7 @@ export function useSiteSettings() {
     form.storefront_template = normalizeStorefrontTemplate(data.storefront_template)
     form.category_renewal_services = Object.fromEntries(Object.entries(asRecord(data.category_renewal_services)).map(([id,raw]) => {
       const service=asRecord(raw)
-      return [id,{converter_id:Number(service.converter_id)||0,portal_url:String(service.portal_url ?? '')}]
+      return [id,{converter_id:Number(service.converter_id)||0,portal_url:String(service.portal_url ?? ''), ...(service.locator_label ? { locator_label: String(service.locator_label) } : {})}]
     }))
     form.category_catalog_fields = Object.fromEntries(Object.entries(asRecord(data.category_catalog_fields)).map(([id,raw]) => {
       const fields=asRecord(raw)

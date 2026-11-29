@@ -142,3 +142,5 @@ AI Top-up 要求 `extra.category` 为其支持的套餐类型，`extra.provider`
 查不到时返回 `{"product_id":null,"targets":[],"next_offset":null}`。分页时 `next_offset` 必须递增。商城复核商品的分类、租户可见性和转换器绑定。`reference` 是交给适配器的私有引用，应作为敏感信息处理。商城将它保存在当前页面内存中。
 
 兑换页向打开自己的商城窗口发送 `zebra.renewal.ready.v1`，并附随机 `nonce`。商城核对窗口和配置的兑换页来源后，向该来源发送 `zebra.renewal.selection.v1`，附同一 `nonce`、`reference` 和商城生成的 `product_url`。从兑换页打开商城查单时，商城发送 `zebra.renewal.order-ready.v1`，兑换页以 `zebra.renewal.challenge.v1` 和随机 `nonce` 回复。双方验证来源、窗口和挑战后完成同样的交接。
+
+商家可在分类绑定中填写 `locator_label`，例如“工作站编号”，开启凭公开标识查套餐。公开查询只带 `locator`、分类、`targets: false` 和零偏移。适配器查找唯一的当前商品，商城再次验证可见性与绑定，并仅返回商品编号。资源引用和到期日需要通过原订单或凭证单独查询。

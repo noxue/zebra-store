@@ -3070,6 +3070,7 @@ const messages = {
         image_detail: '詳情與快速購買圖片',
         renewalService: '續費服務',
         renewalOff: '關閉',
+        locatorLabel: '查套餐用的服務識別名稱（留空關閉）',
         renewalPortal: '續費交接頁（HTTPS）',
         field_term: '列表週期對應的規格名',
         field_purpose: '列表用途對應的規格名',

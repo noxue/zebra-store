@@ -15,6 +15,7 @@ pub struct Lookup {
     category_id: Id,
     product_id: Option<Id>,
     credential: Option<String>,
+    locator: Option<String>,
     #[serde(default)]
     targets: bool,
     #[serde(default)]
@@ -26,20 +27,37 @@ impl std::fmt::Debug for Lookup {
         f.debug_struct("Lookup").finish_non_exhaustive()
     }
 }
-async fn registration(s: &Services, category: Id) -> zs_domain::Result<Option<Id>> {
+struct Registration {
+    converter: Id,
+    accepts_locator: bool,
+}
+
+async fn registration(s: &Services, category: Id) -> zs_domain::Result<Option<Registration>> {
     let config = s.content.settings.get("site_config").await?;
-    let id = config.and_then(|c| {
+    let registered = config.and_then(|c| {
         let service = c
             .get("category_renewal_services")?
             .get(category.to_string())?;
         service["portal_url"]
             .as_str()
             .filter(|v| v.starts_with("https://"))?;
-        service["converter_id"].as_i64().filter(|id| *id > 0)
+        Some(Registration {
+            converter: service["converter_id"].as_i64().filter(|id| *id > 0)?,
+            accepts_locator: service["locator_label"]
+                .as_str()
+                .is_some_and(|v| !v.trim().is_empty()),
+        })
     });
-    let Some(id) = id else { return Ok(None) };
-    match s.integration.card_converters.get(id).await {
-        Ok(c) => Ok(c.enabled.then_some(id)),
+    let Some(registered) = registered else {
+        return Ok(None);
+    };
+    match s
+        .integration
+        .card_converters
+        .get(registered.converter)
+        .await
+    {
+        Ok(c) => Ok(c.enabled.then_some(registered)),
         Err(e) if e.is_not_found() => Ok(None),
         Err(e) => Err(e),
     }
@@ -69,7 +87,7 @@ pub async fn capability(s: &Services, tenant: &ResellerTenant, id: Id) -> Result
     let Some(converter) = registration(s, p.category_id).await? else {
         return Ok(false);
     };
-    eligible(s, &p, converter).await
+    eligible(s, &p, converter.converter).await
 }
 
 pub async fn lookup(
@@ -83,9 +101,22 @@ pub async fn lookup(
         .as_deref()
         .map(str::trim)
         .filter(|c| !c.is_empty());
+    let locator = q.locator.as_deref().map(str::trim);
+    if locator.is_some_and(|v| {
+        v.is_empty()
+            || v.len() > 128
+            || v.chars().any(char::is_control)
+            || owner.is_some()
+            || q.credential.is_some()
+            || q.targets
+            || q.offset != 0
+            || q.product_id.is_some()
+    }) {
+        return Err(Error::invalid());
+    }
     if q.category_id <= 0
         || credential.is_some_and(|c| c.len() > 4096)
-        || (owner.is_none() && credential.is_none())
+        || (owner.is_none() && credential.is_none() && locator.is_none())
         || (q.targets && q.product_id.is_none())
         || (!q.targets && q.offset != 0)
     {
@@ -94,6 +125,10 @@ pub async fn lookup(
     let Some(converter) = registration(s, q.category_id).await? else {
         return Ok(RenewalResult::default());
     };
+    if locator.is_some() && !converter.accepts_locator {
+        return Ok(RenewalResult::default());
+    }
+    let converter = converter.converter;
     let orders = &s.order.service;
     let mut verified = None;
     if let Some((viewer, no)) = owner {
@@ -144,6 +179,7 @@ pub async fn lookup(
         }
     } else {
         let request = RenewalLookup {
+            locator: locator.map(str::to_owned),
             credential: credential.map(str::to_owned),
             order_no: verified,
             product_id: q.product_id,
@@ -162,6 +198,13 @@ pub async fn lookup(
         || (q.product_id.is_none() && !visible(s, tenant, id, q.category_id, converter).await?)
     {
         return Ok(RenewalResult::default());
+    }
+    // A public locator can only reveal the already-public catalog offer.
+    if locator.is_some() {
+        return Ok(RenewalResult {
+            product_id: Some(id),
+            ..Default::default()
+        });
     }
     if result.targets.len() > 32
         || result.next_offset.is_some_and(|n| n <= q.offset)

@@ -3071,6 +3071,7 @@ const messages = {
         image_detail: 'Detail and quick-buy images',
         renewalService: 'Renewal service',
         renewalOff: 'Off',
+        locatorLabel: 'Service identifier label for plan lookup (leave blank to disable)',
         renewalPortal: 'Renewal portal (HTTPS)',
         field_term: 'Term specification field',
         field_purpose: 'Purpose specification field',

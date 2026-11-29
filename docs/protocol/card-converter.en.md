@@ -113,3 +113,5 @@ The Store calls `POST /integration/v1/renewals/lookup` with the converter's exis
 Return `product_id`, an array of targets with a display `label`, Unix expiry in seconds and an opaque sensitive `reference`, and a nullable, strictly advancing `next_offset`. For no match return a null product ID, empty targets and null offset.
 
 The portal handoff uses `zebra.renewal.ready.v1` and `zebra.renewal.selection.v1` with a per-window nonce, opaque reference and merchant-generated product URL. In the reverse direction the Store sends `zebra.renewal.order-ready.v1` and the portal sends `zebra.renewal.challenge.v1`. Verify the window, exact origin and nonce before accepting the selection. Keep references out of URLs and logs.
+
+Set the optional category binding field `locator_label` to enable product discovery by a public service identifier. Send `locator` alone with `targets: false` and zero offset. Return a unique current Store product ID or null. The Store rechecks visibility and the converter binding and discards all target data. Ownership verification still uses the original order or credential.

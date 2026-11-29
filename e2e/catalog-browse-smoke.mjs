@@ -52,6 +52,7 @@ try {
    if(url.origin===origin && ['/api/v1/public/renewals/lookup','/api/v1/guest/orders/TST-ORDER/renewals/lookup'].includes(url.pathname)){
     const q=req.postDataJSON();assert.equal(req.method(),'POST');assert.equal(q.category_id,1);
     if(url.pathname.includes('/guest/')){assert(req.headers().authorization?.startsWith('Guest '));assert.equal(q.product_id,101);}
+    else if(q.locator){assert.equal(q.locator,'desk-7');assert.equal(q.credential,undefined);assert.equal(q.targets,false);}
     else assert.equal(q.credential,sampleCredential);
     if(q.credential)assert.equal(q.credential,sampleCredential);
     await json(route,envelope({product_id:101,targets:q.targets?[{label:'Workstation 7',reference:'opaque-fixture-target',expires_unix:2100000000}]:[],next_offset:null}));return;
@@ -61,7 +62,7 @@ try {
    if(req.method()!=='GET'){writes.push(url.pathname);await json(route,{status_code:405,msg:'Read-only fixture',data:null},405);return;}
    if(url.pathname.startsWith('/api/v1/')){
     requests.push({path:url.pathname,params:Object.fromEntries(q)});
-    if(url.pathname==='/api/v1/public/config'){await json(route,envelope({brand:{site_name:'示例商店'},category_renewal_services:{1:{converter_id:37,portal_url:'https://subscriptions.example.test/extend'}},category_catalog_fields:{1:{term:'周期',purpose:'当前用途'}},currency:'CNY',template_mode:mode,category_product_images:imageSettings,languages:['zh-CN'],theme:{effects:{sakura:false,sparkle:false}},captcha:{provider:'none'}}));return;}
+    if(url.pathname==='/api/v1/public/config'){await json(route,envelope({brand:{site_name:'示例商店'},category_renewal_services:{1:{converter_id:37,portal_url:'https://subscriptions.example.test/extend',locator_label:'工作站编号'}},category_catalog_fields:{1:{term:'周期',purpose:'当前用途'}},currency:'CNY',template_mode:mode,category_product_images:imageSettings,languages:['zh-CN'],theme:{effects:{sakura:false,sparkle:false}},captcha:{provider:'none'}}));return;}
     if(url.pathname==='/api/v1/public/categories'){await json(route,envelope([{id:1,parent_id:0,slug:'ip',name:{'zh-CN':'IP服务'}},{id:2,parent_id:0,slug:'sms',name:{'zh-CN':'接码服务'}}]));return;}
     if(url.pathname==='/api/v1/public/catalog-facets'){await json(route,envelope({schema_version:1,revision_format:'decimal_string',dimensions,supports_product_filters:true,supports_value_search:true}));return;}
     if(url.pathname==='/api/v1/public/catalog-facet-values'){
@@ -193,6 +194,15 @@ try {
    assert(width<768 ? tracks===2 : tracks>=3);
    const trigger=controls().getByRole('button',{name:'续费套餐',exact:true});
    assert((await trigger.boundingBox()).x>=0 && (await trigger.boundingBox()).x+(await trigger.boundingBox()).width<=width);
+   await trigger.click();
+   const locatorSheet=page.getByRole('dialog');
+   await locatorSheet.getByRole('button',{name:'用工作站编号找套餐'}).click();
+   await locatorSheet.getByLabel('工作站编号',{exact:true}).fill('desk-7');
+   await locatorSheet.getByRole('button',{name:'查找续费商品'}).click();
+   await locatorSheet.getByText('美国IP服务',{exact:true}).waitFor();
+   assert.equal(await locatorSheet.getByRole('button',{name:'找出订单或卡密里的原服务'}).count(),0);
+   await locatorSheet.getByText('已找到对应商品。实际续费时，还需原卡密或验证原订单。',{exact:true}).waitFor();
+   await page.keyboard.press('Escape');
    for(const how of ['card','order','both']){
     await trigger.click();
     const sheet=page.getByRole('dialog');await sheet.waitFor();
