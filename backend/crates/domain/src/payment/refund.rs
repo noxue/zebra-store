@@ -11,6 +11,7 @@ use crate::{Id, Result};
 pub mod status {
     pub const PREPARING: &str = "preparing";
     pub const PENDING: &str = "pending";
+    pub const PREPARATION_CANCELING: &str = "prepare_canceling";
     pub const WALLET_CANCELING: &str = "wallet_canceling";
     pub const MANUAL_PREPARING: &str = "manual_preparing";
     pub const MANUAL_LOCKING: &str = "manual_locking";
@@ -52,6 +53,22 @@ pub struct GatewayRefundAttempt {
 }
 
 impl GatewayRefundAttempt {
+    /// A cancelled card preparation never reached the payment provider. Older online
+    /// attempts recorded the converter conflict as text and left provider payload empty.
+    pub fn buyer_can_retry_preparation(&self) -> bool {
+        self.status == status::FAILED
+            && self.remark == "buyer_requested_refund"
+            && self.admin_options == AdminRefundOptions::default()
+            && !self.card_confirmed
+            && self.refund_record_id.is_none()
+            && !self.payment_fee_refunded
+            && (self.error == "card_refund_preparation_canceled"
+                || (self.channel_id > 0
+                    && self.refund_no.starts_with('R')
+                    && self.payload.is_empty()
+                    && self.error == "error.internal_error: card converter returned HTTP 409"))
+    }
+
     /// Wallet returns share the durable refund ledger, but never call an online gateway.
     pub fn is_wallet(&self) -> bool {
         self.channel_id == 0 && self.refund_no.starts_with("WR")

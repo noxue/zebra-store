@@ -33,7 +33,7 @@ use crate::db::repo::support::DbResultExt;
 /// Remark of a wallet refund without one (`管理员退款到余额`).
 const WALLET_REFUND_REMARK: &str = "管理员退款到余额";
 /// Matches the existing refund submission lease; in-flight cancellation is not reclaimed early.
-const WALLET_CANCELLATION_RECLAIM_SECONDS: i64 = 30;
+const CANCELLATION_RECLAIM_SECONDS: i64 = 30;
 
 fn gateway_attempt_to_domain(model: gateway_refund_attempts::Model) -> GatewayRefundAttempt {
     let payload = model
@@ -89,6 +89,7 @@ pub(crate) async fn reserve_gateway_refund_in<C: ConnectionTrait>(
             gateway_refund_status::MANUAL_LOCKING,
             gateway_refund_status::MANUAL_AWAITING,
             gateway_refund_status::MANUAL_CANCELING,
+            gateway_refund_status::PREPARATION_CANCELING,
             gateway_refund_status::WALLET_CANCELING,
         ]))
         .order_by_desc(gateway_refund_attempts::Column::Id)
@@ -207,7 +208,7 @@ pub(crate) async fn claim_gateway_refund_submission_in<C: ConnectionTrait>(
     Ok(changed == 1)
 }
 
-pub(crate) async fn claim_wallet_refund_cancellation_in<C: ConnectionTrait>(
+pub(crate) async fn claim_refund_preparation_cancellation_in<C: ConnectionTrait>(
     conn: &C,
     attempt_id: Id,
     now: DateTime<Utc>,
@@ -217,14 +218,18 @@ pub(crate) async fn claim_wallet_refund_cancellation_in<C: ConnectionTrait>(
         .await
         .dom()?
         .ok_or_else(|| Error::not_found(keys::ORDER_NOT_FOUND))?;
-    if attempt.channel_id != 0 || !attempt.refund_no.starts_with("WR") {
+    let canceling = if attempt.channel_id == 0 && attempt.refund_no.starts_with("WR") {
+        gateway_refund_status::WALLET_CANCELING
+    } else if attempt.channel_id > 0 && attempt.refund_no.starts_with('R') {
+        gateway_refund_status::PREPARATION_CANCELING
+    } else {
         return Err(Error::invalid());
-    }
+    };
     consistency::lock_family(conn, attempt.order_id).await?;
     let changed = gateway_refund_attempts::Entity::update_many()
         .col_expr(
             gateway_refund_attempts::Column::Status,
-            Expr::value(gateway_refund_status::WALLET_CANCELING),
+            Expr::value(canceling),
         )
         .col_expr(gateway_refund_attempts::Column::UpdatedAt, Expr::value(now))
         .filter(gateway_refund_attempts::Column::Id.eq(attempt_id))
@@ -233,13 +238,11 @@ pub(crate) async fn claim_wallet_refund_cancellation_in<C: ConnectionTrait>(
                 .add(gateway_refund_attempts::Column::Status.eq(gateway_refund_status::PREPARING))
                 .add(
                     Condition::all()
+                        .add(gateway_refund_attempts::Column::Status.eq(canceling))
                         .add(
-                            gateway_refund_attempts::Column::Status
-                                .eq(gateway_refund_status::WALLET_CANCELING),
-                        )
-                        .add(gateway_refund_attempts::Column::UpdatedAt.lte(
-                            now - chrono::Duration::seconds(WALLET_CANCELLATION_RECLAIM_SECONDS),
-                        )),
+                            gateway_refund_attempts::Column::UpdatedAt
+                                .lte(now - chrono::Duration::seconds(CANCELLATION_RECLAIM_SECONDS)),
+                        ),
                 ),
         )
         .exec(conn)
@@ -357,6 +360,7 @@ pub(crate) async fn unfinished_gateway_refund_attempts_in<C: ConnectionTrait>(
                     gateway_refund_status::MANUAL_PREPARING,
                     gateway_refund_status::MANUAL_LOCKING,
                     gateway_refund_status::MANUAL_CANCELING,
+                    gateway_refund_status::PREPARATION_CANCELING,
                     gateway_refund_status::WALLET_CANCELING,
                 ]))
                 .add(
@@ -588,6 +592,7 @@ pub(crate) async fn refund_in<C: ConnectionTrait>(
                 gateway_refund_status::MANUAL_LOCKING,
                 gateway_refund_status::MANUAL_AWAITING,
                 gateway_refund_status::MANUAL_CANCELING,
+                gateway_refund_status::PREPARATION_CANCELING,
                 gateway_refund_status::WALLET_CANCELING,
             ]))
             .one(conn)

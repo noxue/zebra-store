@@ -78,7 +78,10 @@ impl OrderService {
             match attempt.as_ref().map(|attempt| attempt.status.as_str()) {
                 Some(gateway_refund_status::PREPARING) => "checking",
                 Some(gateway_refund_status::PENDING) => "processing",
-                Some(gateway_refund_status::WALLET_CANCELING) => "checking",
+                Some(
+                    gateway_refund_status::WALLET_CANCELING
+                    | gateway_refund_status::PREPARATION_CANCELING,
+                ) => "checking",
                 Some(gateway_refund_status::MANUAL_PREPARING) => "checking",
                 Some(gateway_refund_status::MANUAL_LOCKING) => "checking",
                 Some(gateway_refund_status::MANUAL_AWAITING) => "awaiting_support",
@@ -90,6 +93,13 @@ impl OrderService {
                     "succeeded"
                 }
                 Some(gateway_refund_status::SUCCEEDED) => "syncing",
+                Some(gateway_refund_status::FAILED)
+                    if attempt
+                        .as_ref()
+                        .is_some_and(GatewayRefundAttempt::buyer_can_retry_preparation) =>
+                {
+                    "none"
+                }
                 Some(gateway_refund_status::FAILED) => "needs_review",
                 _ => "none",
             },
@@ -270,7 +280,10 @@ impl OrderService {
         if self
             .latest_refund_attempt(order.id)
             .await?
-            .is_some_and(|attempt| attempt.status == gateway_refund_status::FAILED)
+            .is_some_and(|attempt| {
+                attempt.status == gateway_refund_status::FAILED
+                    && !attempt.buyer_can_retry_preparation()
+            })
         {
             return Ok("contact_support");
         }
@@ -381,6 +394,34 @@ impl OrderService {
         )
         .await
         .map(|result| result.attempt)
+    }
+
+    async fn cancel_failed_preparation(
+        &self,
+        order: &Order,
+        attempt: &GatewayRefundAttempt,
+    ) -> Result<()> {
+        if self
+            .deps
+            .store
+            .claim_refund_preparation_cancellation(attempt.id, self.deps.clock.now())
+            .await?
+        {
+            self.cancel_card_refund(order, &attempt.refund_no).await?;
+            self.deps
+                .store
+                .update_gateway_refund_attempt(
+                    attempt.id,
+                    &GatewayRefundAttemptUpdate {
+                        status: gateway_refund_status::FAILED.to_owned(),
+                        payload: Map::new(),
+                        error: "card_refund_preparation_canceled".to_owned(),
+                        now: self.deps.clock.now(),
+                    },
+                )
+                .await?;
+        }
+        Ok(())
     }
 
     async fn prepare_card_refund(&self, order: &Order, refund_no: &str) -> Result<()> {
@@ -535,6 +576,13 @@ impl OrderService {
             return Err(Error::bad_request("error.gateway_refund_pending"));
         }
         if let Some(attempt) = previous_attempt.as_ref()
+            && attempt.status == gateway_refund_status::PREPARATION_CANCELING
+        {
+            self.cancel_failed_preparation(&current_order, attempt)
+                .await?;
+            return Err(Error::bad_request("error.gateway_refund_pending"));
+        }
+        if let Some(attempt) = previous_attempt.as_ref()
             && matches!(
                 attempt.status.as_str(),
                 gateway_refund_status::PREPARING | gateway_refund_status::PENDING
@@ -643,24 +691,7 @@ impl OrderService {
             } else {
                 self.prepare_card_refund(&order, &attempt.refund_no).await
             } {
-                if self
-                    .cancel_card_refund(&order, &attempt.refund_no)
-                    .await
-                    .is_ok()
-                {
-                    self.deps
-                        .store
-                        .update_gateway_refund_attempt(
-                            attempt.id,
-                            &GatewayRefundAttemptUpdate {
-                                status: gateway_refund_status::FAILED.to_owned(),
-                                payload: Map::new(),
-                                error: error.to_string(),
-                                now: self.deps.clock.now(),
-                            },
-                        )
-                        .await?;
-                }
+                self.cancel_failed_preparation(&order, &attempt).await?;
                 return Err(error);
             }
             self.deps
@@ -699,6 +730,11 @@ impl OrderService {
                 .gateway_refund_attempt(attempt.id)
                 .await?
                 .ok_or_else(|| Error::not_found(keys::ORDER_NOT_FOUND))?;
+            if current.status == gateway_refund_status::PREPARATION_CANCELING
+                || current.status == gateway_refund_status::FAILED
+            {
+                return Err(Error::bad_request("error.gateway_refund_pending"));
+            }
             if matches!(
                 current.status.as_str(),
                 gateway_refund_status::PREPARING | gateway_refund_status::PENDING

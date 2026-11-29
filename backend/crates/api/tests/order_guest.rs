@@ -746,10 +746,24 @@ async fn huifu_pending_original_refund_is_queried_and_applied_once() {
         .await;
     assert_ne!(buyer_retry["status_code"], 0);
     assert_eq!(refund_calls.load(Ordering::SeqCst), 0);
-    gateway_refund_attempts::Entity::delete_by_id(failed.id)
-        .exec(&app.db)
-        .await
-        .unwrap();
+    // Older converter refusals were recorded before payment submission.
+    let mut canceled = failed.into_active_model();
+    canceled.refund_no = Set("R00123456789".into());
+    canceled.error = Set("error.internal_error: card converter returned HTTP 409".into());
+    let canceled = canceled.update(&app.db).await.unwrap();
+    let retryable_detail = app
+        .call(
+            "GET",
+            &format!(
+                "/api/v1/guest/orders/{}",
+                created["data"]["order_no"].as_str().unwrap()
+            ),
+            None,
+            &guest(),
+        )
+        .await;
+    assert_eq!(retryable_detail["data"]["refund_mode"], "automatic");
+    assert_eq!(retryable_detail["data"]["refund_state"], "none");
     let denied = app
         .call(
             "POST",
@@ -792,6 +806,7 @@ async fn huifu_pending_original_refund_is_queried_and_applied_once() {
     assert_eq!(query_calls.load(Ordering::SeqCst), 0);
     let attempt_id = gateway_refund_attempts::Entity::find()
         .filter(gateway_refund_attempts::Column::OrderId.eq(order_id))
+        .filter(gateway_refund_attempts::Column::Id.ne(canceled.id))
         .one(&app.db)
         .await
         .unwrap()

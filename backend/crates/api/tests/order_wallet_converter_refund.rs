@@ -634,7 +634,7 @@ async fn rfd08_accepted_refund_survives_window_expiry_and_pending_cannot_be_canc
     );
     assert!(
         !store
-            .claim_wallet_refund_cancellation(
+            .claim_refund_preparation_cancellation(
                 original.id,
                 chrono::Utc::now() + chrono::Duration::seconds(60)
             )

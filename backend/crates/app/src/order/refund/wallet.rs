@@ -165,15 +165,7 @@ impl OrderService {
             if let Err(error) = self.prepare_card_refund(&order, &attempt.refund_no).await {
                 // Cancellation wins only before another worker has committed the prepared
                 // phase. Its durable tombstone rejects any late prepare from this attempt.
-                if self
-                    .deps
-                    .store
-                    .claim_wallet_refund_cancellation(attempt.id, self.deps.clock.now())
-                    .await?
-                {
-                    self.finish_wallet_cancellation(&order, &attempt, error.key())
-                        .await?;
-                }
+                self.cancel_failed_preparation(&order, &attempt).await?;
                 return Err(error);
             }
             self.deps
@@ -188,25 +180,13 @@ impl OrderService {
                 .ok_or_else(|| Error::not_found(keys::ORDER_NOT_FOUND))?;
         }
         if attempt.status == gateway_refund_status::WALLET_CANCELING {
-            if self
+            self.cancel_failed_preparation(&order, &attempt).await?;
+            attempt = self
                 .deps
                 .store
-                .claim_wallet_refund_cancellation(attempt.id, self.deps.clock.now())
+                .gateway_refund_attempt(attempt.id)
                 .await?
-            {
-                self.finish_wallet_cancellation(
-                    &order,
-                    &attempt,
-                    "wallet_refund_preparation_failed",
-                )
-                .await?;
-                attempt = self
-                    .deps
-                    .store
-                    .gateway_refund_attempt(attempt.id)
-                    .await?
-                    .ok_or_else(|| Error::not_found(keys::ORDER_NOT_FOUND))?;
-            }
+                .ok_or_else(|| Error::not_found(keys::ORDER_NOT_FOUND))?;
             return Ok(WalletRefundOutcome {
                 attempt,
                 completed: None,
@@ -298,27 +278,5 @@ impl OrderService {
             self.after_refund(&done).await;
         }
         Ok(done)
-    }
-
-    async fn finish_wallet_cancellation(
-        &self,
-        order: &Order,
-        attempt: &GatewayRefundAttempt,
-        category: &str,
-    ) -> Result<()> {
-        self.cancel_card_refund(order, &attempt.refund_no).await?;
-        self.deps
-            .store
-            .update_gateway_refund_attempt(
-                attempt.id,
-                &GatewayRefundAttemptUpdate {
-                    status: gateway_refund_status::FAILED.to_owned(),
-                    payload: Map::new(),
-                    error: category.to_owned(),
-                    now: self.deps.clock.now(),
-                },
-            )
-            .await?;
-        Ok(())
     }
 }
