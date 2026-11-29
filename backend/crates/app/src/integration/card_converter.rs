@@ -187,6 +187,36 @@ impl CardConverterService {
         self.has_product_binding(item.product_id, item.sku_id).await
     }
 
+    /// Resolve the effective SKU binding before disclosing even the verified merchant order number.
+    pub async fn bound_to(&self, product_id: Id, sku_id: Id, converter: Id) -> Result<bool> {
+        let scoped = self.repo.get_binding(product_id, sku_id).await?;
+        let binding = match scoped {
+            Some(binding) => Some(binding),
+            None => self.repo.get_binding(product_id, 0).await?,
+        };
+        Ok(binding.is_some_and(|binding| binding.converter_id == converter))
+    }
+
+    pub async fn renewal_lookup(
+        &self,
+        id: Id,
+        query: &zs_domain::integration::card_converter::RenewalLookup,
+    ) -> Result<zs_domain::integration::card_converter::RenewalResult> {
+        let converter = self
+            .repo
+            .get(id)
+            .await?
+            .filter(|c| c.enabled)
+            .ok_or_else(|| Error::not_found("error.card_converter_not_found"))?;
+        let token = self
+            .cipher
+            .decrypt(&converter.token_enc)
+            .map_err(Error::internal)?;
+        self.http
+            .renewal_lookup(&converter.base_url, &token, query)
+            .await
+    }
+
     pub async fn has_product_binding(&self, product_id: Id, sku_id: Id) -> Result<bool> {
         Ok(self.repo.get_binding(product_id, sku_id).await?.is_some()
             || self.repo.get_binding(product_id, 0).await?.is_some())

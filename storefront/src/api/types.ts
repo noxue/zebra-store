@@ -115,7 +115,19 @@ export interface ConfigPaymentChannel {
   fee_policy?: string
 }
 
+export interface RenewalQuery {
+  category_id: number
+  product_id?: number
+  credential?: string
+  targets: boolean
+  offset: number
+}
+export interface RenewalTarget { label: string; expires_unix: number; reference: string }
+export interface RenewalResult { product_id: number | null; targets: RenewalTarget[]; next_offset: number | null }
+
 export interface SiteConfig {
+  category_catalog_fields?: Record<string, {term?: string; purpose?: string}>
+  category_renewal_services?: Record<string, { converter_id: number; portal_url: string }>
   category_list_layouts?: Record<string, string>
   category_product_images?: Record<string, Partial<Record<'list' | 'detail', boolean>>>
   category_list_templates?: Record<string, string>

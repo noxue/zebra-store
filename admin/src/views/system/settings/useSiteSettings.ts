@@ -72,6 +72,8 @@ export function useSiteSettings() {
     footer_links: [] as FooterLinkItem[],
     storefront_template: 'classic' as StorefrontTemplate,
     category_product_images: {} as Record<string, Partial<Record<'list' | 'detail', boolean>>>,
+    category_renewal_services: {} as Record<string,{converter_id:number;portal_url:string}>,
+    category_catalog_fields: {} as Record<string,{term:string;purpose:string}>,
     category_list_layouts: {} as Record<string, string>,
     category_list_templates: {} as Record<string, string>,
     template_mode: 'card' as 'card' | 'list',
@@ -122,6 +124,14 @@ export function useSiteSettings() {
     form.footer_links = normalizeFooterLinks(data.footer_links)
     form.template_mode = String(data.template_mode || 'card').trim() === 'list' ? 'list' : 'card'
     form.storefront_template = normalizeStorefrontTemplate(data.storefront_template)
+    form.category_renewal_services = Object.fromEntries(Object.entries(asRecord(data.category_renewal_services)).map(([id,raw]) => {
+      const service=asRecord(raw)
+      return [id,{converter_id:Number(service.converter_id)||0,portal_url:String(service.portal_url ?? '')}]
+    }))
+    form.category_catalog_fields = Object.fromEntries(Object.entries(asRecord(data.category_catalog_fields)).map(([id,raw]) => {
+      const fields=asRecord(raw)
+      return [id,{term:String(fields.term ?? ''),purpose:String(fields.purpose ?? '')}]
+    }))
     form.category_list_layouts = Object.fromEntries(Object.entries(asRecord(data.category_list_layouts))
       .filter((entry): entry is [string, string] => entry[1] === 'rows' || entry[1] === 'columns'))
     form.category_list_templates = Object.fromEntries(Object.entries(asRecord(data.category_list_templates))
@@ -227,6 +237,8 @@ export function useSiteSettings() {
       footer_links: form.footer_links,
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
+      category_renewal_services: Object.fromEntries(Object.entries(form.category_renewal_services).map(([id, service])=>[id,{...service}])),
+      category_catalog_fields: Object.fromEntries(Object.entries(form.category_catalog_fields).filter(([,fields])=>fields.term||fields.purpose)),
       category_list_layouts: { ...form.category_list_layouts },
       category_list_templates: { ...form.category_list_templates },
       category_product_images: Object.fromEntries(Object.entries(form.category_product_images)

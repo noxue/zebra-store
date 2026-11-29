@@ -98,6 +98,21 @@ fn health_ok() -> bool {
 
 #[async_trait]
 impl ConverterHttp for HttpCardConverter {
+    async fn renewal_lookup(
+        &self,
+        base: &str,
+        token: &str,
+        query: &zs_domain::integration::card_converter::RenewalLookup,
+    ) -> Result<zs_domain::integration::card_converter::RenewalResult> {
+        self.request_json(
+            reqwest::Method::POST,
+            self.endpoint(base, "/integration/v1/renewals/lookup")?,
+            token,
+            Some(serde_json::to_vec(query)?),
+        )
+        .await
+    }
+
     async fn prepare_refund(
         &self,
         base: &str,

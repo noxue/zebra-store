@@ -1,5 +1,6 @@
-import { userApi, type RequestOptions } from './client'
+import { api, userApi, type RequestOptions } from './client'
 import type {
+  RenewalQuery, RenewalResult,
   CreateAndPayPayload,
   CreateOrderResult,
   CreatePaymentPayload,
@@ -79,4 +80,14 @@ export const paymentAPI = {
     userApi.get<PaymentCreateResult>('/payments/latest', { params, silentBusinessError: true }),
   reportManualIssue: (id: number, data: ManualPaymentIssuePayload) =>
     userApi.post<{ submitted: boolean }>(`/payments/${id}/manual-issue`, data),
+}
+
+export const renewalAPI = {
+  supports: (id: number) => api.get<boolean>(`/public/products/by-id/${id}/renewal-service`, {silentBusinessError:true}),
+  lookup: (query: RenewalQuery, order?: string, guest?: GuestCredentials) => {
+    const options = { silentBusinessError: true }
+    if (!order) return api.post<RenewalResult>('/public/renewals/lookup',query,options)
+    const path = `/orders/${encodeURIComponent(order)}/renewals/lookup`
+    return userApi.post<RenewalResult>(guest ? '/guest'+path : path,query,guest ? guestOptions(guest,options) : options)
+  },
 }

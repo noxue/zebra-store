@@ -45,6 +45,7 @@ export const CatalogFacetControls = defineComponent({
             })}{slots.actions?.()}</div>}
             {(f.hasSelection.value || f.routeError.value) && <Button size="sm" class="min-h-11" variant="ghost" disabled={!f.initialized.value} onClick={f.clear}>{t('catalogBrowse.clear')}</Button>}
           </div>
+          {!props.compact && slots.actions?.()}
           {!props.compact && <p class="text-xs leading-relaxed text-muted">{t('catalogBrowse.hint')}</p>}
           {f.capabilityLoading.value && <p role="status" class="text-sm text-muted">{t('catalogBrowse.loading')}</p>}
           {f.capabilityError.value && <div role="alert" class="space-y-2 text-sm text-danger-text"><p>{t(`catalogBrowse.errors.${f.capabilityError.value}`)}</p><Button size="sm" class="min-h-11" variant="secondary" onClick={() => void props.retry()}>{t('catalogBrowse.retry')}</Button></div>}

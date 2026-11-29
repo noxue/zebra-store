@@ -156,14 +156,23 @@ impl OrderService {
         tenant: &ResellerTenant,
         order_no: &str,
     ) -> Result<Order> {
-        let order = self
-            .deps
+        let order = self.read_owned_order(viewer, tenant, order_no).await?;
+        self.refresh(order).await
+    }
+
+    /// Read a parent or child using its owner's credentials, without changing its state.
+    pub(crate) async fn read_owned_order(
+        &self,
+        viewer: &Viewer,
+        tenant: &ResellerTenant,
+        order_no: &str,
+    ) -> Result<Order> {
+        self.deps
             .repo
             .find_any(order_no.trim(), &self.owner(viewer), scope_of(tenant))
             .await
             .map_err(|e| e.or_internal(keys::ORDER_FETCH_FAILED))?
-            .ok_or_else(|| Self::not_found(viewer))?;
-        self.refresh(order).await
+            .ok_or_else(|| Self::not_found(viewer))
     }
 
     /// Full delivered content of an order (`respondFulfillmentDownload`).

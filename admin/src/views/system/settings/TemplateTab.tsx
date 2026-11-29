@@ -1,7 +1,7 @@
 import { defineComponent, onMounted, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
-import type { AdminCategory } from '@/api/types'
+import type { AdminCategory, AdminCardConverter } from '@/api/types'
 import { getLocalizedText } from '@/utils/format'
 import { CheckCircle2, Gem, LayoutGrid, Leaf, List, ShieldCheck, Sun } from 'lucide-vue-next'
 import { Card, cn, type IconComponent } from '@/components/ui'
@@ -73,6 +73,10 @@ export default defineComponent({
   setup(props) {
     const { t } = useI18n()
     const categories = ref<AdminCategory[]>([])
+    const converters = ref<AdminCardConverter[]>([])
+    onMounted(async () => {
+      try { converters.value=(await adminAPI.getCardConverters()).data ?? [] } catch { /* Settings-only roles can preserve existing bindings. */ }
+    })
     const failed = ref(false)
     const loadCategories = async () => {
       try {
@@ -139,6 +143,29 @@ export default defineComponent({
                     <option value="rows">{t('admin.settings.template.rows')}</option>
                   </select>
                 </label>
+                <label class="flex flex-col gap-1 text-xs text-muted">
+                  {t('admin.settings.template.renewalService')}
+                  <select class="rounded-zs-sm border border-line bg-surface-strong p-2 text-sm text-fg" value={f.category_renewal_services[category.id]?.converter_id ?? 0} onChange={(event:Event)=>{
+                    const id=Number((event.target as HTMLSelectElement).value)
+                    if (id) f.category_renewal_services[category.id]={converter_id:id,portal_url:''}
+                    else delete f.category_renewal_services[category.id]
+                  }}>
+                    <option value="0">{t('admin.settings.template.renewalOff')}</option>
+                    {f.category_renewal_services[category.id] && !converters.value.some(c=>c.id===f.category_renewal_services[category.id]?.converter_id) && <option value={f.category_renewal_services[category.id]?.converter_id}>#{f.category_renewal_services[category.id]?.converter_id}</option>}
+                    {converters.value.filter(c=>c.enabled).map(c=><option value={c.id}>{c.name}</option>)}
+                  </select>
+                </label>
+                {f.category_renewal_services[category.id] && <label class="flex flex-col gap-1 text-xs text-muted">
+                  {t('admin.settings.template.renewalPortal')}
+                  <input class="rounded-zs-sm border border-line p-2 text-sm text-fg" type="url" placeholder="https://" value={f.category_renewal_services[category.id]?.portal_url} onInput={(event:Event)=>{f.category_renewal_services[category.id]!.portal_url=(event.target as HTMLInputElement).value.trim()}} />
+                </label>}
+                {(['term','purpose'] as const).map(key=><label class="flex flex-col gap-1 text-xs text-muted">
+                  {t('admin.settings.template.field_'+key)}
+                  <input class="rounded-zs-sm border border-line p-2 text-sm text-fg" value={f.category_catalog_fields[category.id]?.[key] ?? ''} onInput={(event:Event)=>{
+                    const fields=f.category_catalog_fields[category.id] ??= {term:'',purpose:''}
+                    fields[key]=(event.target as HTMLInputElement).value.trim()
+                  }}/>
+                </label>)}
                 {(['list', 'detail'] as const).map(surface => {
                   const setting = f.category_product_images[category.id]?.[surface]
                   return <label key={surface} class="flex flex-col gap-1 text-xs text-muted">

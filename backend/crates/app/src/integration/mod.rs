@@ -12,6 +12,7 @@ pub mod mapping;
 pub mod procurement;
 pub mod provide;
 pub mod reconciliation;
+pub mod renewal;
 pub mod supplier;
 pub mod zs_supplier;
 

@@ -34,6 +34,7 @@ use zs_infra::{
 #[derive(Default)]
 struct Converter {
     states: Mutex<HashMap<String, String>>,
+    renewal_calls: Mutex<Vec<Value>>,
     prepare_calls: AtomicUsize,
     confirm_calls: AtomicUsize,
     cancel_calls: AtomicUsize,
@@ -53,6 +54,23 @@ async fn exchange(headers: HeaderMap, Json(body): Json<Value>) -> Json<Value> {
     auth(&headers);
     Json(
         json!({"items":body["items"].as_array().unwrap().iter().map(|i|json!({"index":i["index"],"card":format!("CONVERTED-{}",i["upstream_card"].as_str().unwrap())})).collect::<Vec<_>>()}),
+    )
+}
+async fn renewals(
+    State(s): State<Arc<Converter>>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    auth(&headers);
+    s.renewal_calls.lock().unwrap().push(body.clone());
+    let matched = body["credential"].is_null() || body["credential"] == "fixture-voucher";
+    let targets = if matched && body["targets"] == true {
+        json!([{"reference":"opaque-handle","label":"Workstation 7","expires_unix":2100000000}])
+    } else {
+        json!([])
+    };
+    Json(
+        json!({"product_id":if matched { body["product_id"].clone() } else { Value::Null },"targets":targets,"next_offset":null}),
     )
 }
 async fn prepare(
@@ -174,6 +192,7 @@ impl Fixture {
         let address = listener.local_addr().unwrap();
         let router = Router::new()
             .route("/health", get(|| async { Json(json!({"ok":true})) }))
+            .route("/integration/v1/renewals/lookup", post(renewals))
             .route("/integration/v1/exchanges", post(exchange))
             .route("/integration/v1/refunds/prepare", post(prepare))
             .route("/integration/v1/refunds/confirm", post(confirm))
@@ -699,5 +718,117 @@ async fn rfd08_new_intent_rechecks_remaining_amount_under_the_family_lock() {
             .await
             .unwrap(),
         0
+    );
+}
+
+#[tokio::test]
+async fn renewal_resolves_only_enabled_owned_and_bound_products() {
+    let f = Box::pin(Fixture::new()).await;
+    let app = &f.app;
+    let binding = app
+        .services
+        .integration
+        .card_converters
+        .bindings(None)
+        .await
+        .unwrap()
+        .remove(0);
+    let category = app.category;
+    let product = binding.product_id;
+    let discover = format!("/api/v1/public/products/by-id/{product}/renewal-service");
+    let public = "/api/v1/public/renewals/lookup";
+    let leaf = &app.children(f.parent).await[0].order_no;
+    let member = format!("/api/v1/orders/{leaf}/renewals/lookup");
+    let guest = format!("/api/v1/guest/orders/{leaf}/renewals/lookup");
+    let body = json!({"category_id":category,"product_id":product,"targets":true});
+    assert_eq!(
+        app.call("GET", &discover, None, &Auth::None).await["data"],
+        false
+    );
+    app.set_setting("site_config",json!({"category_renewal_services":{category.to_string():{"converter_id":binding.converter_id,"portal_url":"https://subscriptions.example.test/extend"}}})).await;
+    assert_eq!(
+        app.call("GET", &discover, None, &Auth::None).await["data"],
+        true
+    );
+    let (unbound, _) = app.product("renewal-unbound", json!({})).await;
+    let unbound_path = format!("/api/v1/public/products/by-id/{unbound}/renewal-service");
+    assert_eq!(
+        app.call("GET", &unbound_path, None, &Auth::None).await["data"],
+        false
+    );
+    let unbound_query =
+        json!({"category_id":category,"product_id":unbound,"credential":"fixture-voucher"});
+    assert!(
+        app.call("POST", public, Some(unbound_query), &Auth::None)
+            .await["data"]["product_id"]
+            .is_null()
+    );
+    for (path, proof) in [
+        (member.as_str(), Auth::None),
+        (
+            &member,
+            Auth::Bearer(app.user("other@fixture.invalid", 0).await.1),
+        ),
+        (
+            &guest,
+            Auth::Guest("wrong@fixture.invalid".into(), "wrong-password".into()),
+        ),
+        (public, Auth::None),
+    ] {
+        assert_ne!(
+            app.call("POST", path, Some(body.clone()), &proof).await["status_code"],
+            0
+        );
+    }
+    let spoof = json!({"order_no":leaf,"category_id":category,"credential":"fixture-voucher"});
+    assert_ne!(
+        app.call("POST", public, Some(spoof), &Auth::None).await["status_code"],
+        0
+    );
+    let owner = Auth::Bearer(f.token.clone());
+    let mut wrong = body.clone();
+    wrong["category_id"] = json!(category + 1);
+    assert!(app.call("POST", &member, Some(wrong), &owner).await["data"]["product_id"].is_null());
+    assert!(f.converter.renewal_calls.lock().unwrap().is_empty());
+    let (_, headers, bytes) = app.raw("POST", &member, Some(body.clone()), &owner).await;
+    let result: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        result["data"]["targets"][0]["reference"], "opaque-handle",
+        "{result}"
+    );
+    assert_eq!(headers["cache-control"], "private, no-store");
+    let verified =
+        json!({"category_id":category,"product_id":product,"credential":"fixture-voucher"});
+    assert_eq!(
+        app.call("POST", public, Some(verified), &Auth::None).await["data"]["product_id"],
+        product
+    );
+    let both = json!({"category_id":category,"product_id":product,"credential":"wrong-voucher"});
+    assert!(app.call("POST", &member, Some(both), &owner).await["data"]["product_id"].is_null());
+    {
+        let calls = f.converter.renewal_calls.lock().unwrap();
+        assert_eq!(calls.len(), 3);
+        assert_eq!(
+            calls[0],
+            json!({"order_no":leaf,"product_id":product,"credential":null,"targets":true,"offset":0})
+        );
+        assert!(calls[1]["order_no"].is_null());
+        assert_eq!(calls[2]["order_no"], leaf.as_str());
+    }
+    assert_eq!(f.refund(&f.total).await["status_code"], 0);
+    assert!(app.call("POST", &member, Some(body), &owner).await["data"]["product_id"].is_null());
+    assert_eq!(f.converter.renewal_calls.lock().unwrap().len(), 3);
+    let mut configured =
+        zs_infra::db::entity::extra::card_converters::Entity::find_by_id(binding.converter_id)
+            .one(&app.db)
+            .await
+            .unwrap()
+            .unwrap()
+            .into_active_model();
+    configured.enabled = Set(false);
+    configured.update(&app.db).await.unwrap();
+    assert_eq!(
+        app.call("GET", &discover, None, &Auth::None).await["data"],
+        false
     );
 }

@@ -103,3 +103,13 @@ In form mode, switch any field to a conditional rule. Add ordered cases using so
 The upstream picker shows each connection's name and ID. Selecting “Channel 1 (ID 7)” stores the condition `source.id = "7"`; entering `p1` under “Send fixed value” makes a matching request send `{"provider":"p1"}` in `extra`. The connection name is for administration and is not sent automatically. The same explanation appears beside the connection name setting. The supported variables, operators, and bounds are defined in [`card-converter-extra-contract.json`](./card-converter-extra-contract.json) and checked by both frontend and Rust tests.
 
 The template is validated when saved. Opening or refreshing the converter page rechecks each binding's product, SKU, converter, and available upstream connections. Deleting a product removes its bindings in the same transaction; deleting a SKU removes that SKU's binding. The binding list asks for review when a referenced product, SKU, or upstream value changes after the binding was saved, or when a source equality condition no longer matches. Order values come from the order; site, product, SKU, and source variables resolve from the current delivery context before final JSON serialization. After changing site settings, review bindings that use site variables in the converter page.
+
+## Optional renewal lookup
+
+A merchant can bind a category to a converter and its HTTPS customer portal under Template Settings. The binding is independent of the catalog layout. The Store checks tenant visibility and the effective converter binding for each active SKU.
+
+The Store calls `POST /integration/v1/renewals/lookup` with the converter's existing merchant Bearer token. The JSON request carries nullable `credential`, verified leaf `order_no` and Store `product_id`, plus `targets` and zero-based `offset`. The adapter must match both proofs when both are supplied. A guest order requires the original guest verification at the Store. The adapter determines which original resources and terms qualify. Lookup is read-only.
+
+Return `product_id`, an array of targets with a display `label`, Unix expiry in seconds and an opaque sensitive `reference`, and a nullable, strictly advancing `next_offset`. For no match return a null product ID, empty targets and null offset.
+
+The portal handoff uses `zebra.renewal.ready.v1` and `zebra.renewal.selection.v1` with a per-window nonce, opaque reference and merchant-generated product URL. In the reverse direction the Store sends `zebra.renewal.order-ready.v1` and the portal sends `zebra.renewal.challenge.v1`. Verify the window, exact origin and nonce before accepting the selection. Keep references out of URLs and logs.

@@ -5,7 +5,7 @@ import { categoryAPI, productAPI } from '@/api/catalog'
 import type { Product, RelatedPost } from '@/api/types'
 import { useAppStore } from '@/stores/app'
 import { createCategoryMap, type PublicCategory } from '@/utils/category'
-import { catalogTemplate, productImageVisible } from '@/utils/catalogTemplates'
+import { productImageVisible } from '@/utils/catalogTemplates'
 import { getImageUrl } from '@/utils/image'
 import { useLocalized } from './useLocalized'
 import { usePageTitle } from './usePageTitle'
@@ -23,7 +23,6 @@ export function useProductDetail() {
   const product = ref<Product | null>(null)
   const currentImage = ref('')
   const categories = ref(new Map<number, PublicCategory>())
-  const isIp = computed(() => catalogTemplate(categories.value.get(product.value?.category_id ?? 0) ?? product.value?.category ?? undefined, categories.value, appStore.config?.category_list_templates) === 'ip')
   const showImage = computed(() => productImageVisible(product.value, 'detail', categories.value, appStore.config))
   let loadVersion = 0
 
@@ -96,7 +95,6 @@ export function useProductDetail() {
     product,
     currentImage,
     showImage,
-    isIp,
     images,
     title,
     description,

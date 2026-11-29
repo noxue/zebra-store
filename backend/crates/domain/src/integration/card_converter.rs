@@ -194,8 +194,57 @@ pub trait ConverterRepo: Send + Sync {
     async fn events(&self, converter_id: Id, limit: u64) -> Result<Vec<ConverterEvent>>;
 }
 
+/// Optional renewal protocol. Only an authenticated merchant can assert ownership of an order.
+#[derive(Serialize)]
+pub struct RenewalLookup {
+    pub credential: Option<String>,
+    pub order_no: Option<String>,
+    pub product_id: Option<Id>,
+    pub targets: bool,
+    pub offset: usize,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct RenewalResult {
+    pub product_id: Option<Id>,
+    #[serde(default)]
+    pub targets: Vec<RenewalTarget>,
+    pub next_offset: Option<usize>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct RenewalTarget {
+    pub label: String,
+    pub expires_unix: i64,
+    /// Opaque to Store, passed only to the registered customer portal.
+    pub reference: String,
+}
+
+impl std::fmt::Debug for RenewalLookup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenewalLookup").finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for RenewalTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenewalTarget").finish_non_exhaustive()
+    }
+}
+
 #[async_trait]
 pub trait ConverterHttp: Send + Sync {
+    async fn renewal_lookup(
+        &self,
+        _base: &str,
+        _token: &str,
+        _query: &RenewalLookup,
+    ) -> Result<RenewalResult> {
+        Err(crate::Error::bad_request(
+            "error.card_converter_request_invalid",
+        ))
+    }
+
     async fn health(&self, base_url: &str, token: &str) -> Result<()>;
     async fn exchange(
         &self,

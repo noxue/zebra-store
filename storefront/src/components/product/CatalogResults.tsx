@@ -1,3 +1,4 @@
+import { useAppStore } from '@/stores/app'
 import { computed, defineComponent, type PropType } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -25,6 +26,7 @@ export const CatalogResults = defineComponent({
   emits: { open: (_slug: string) => true, quickBuy: (_product: Product) => true },
   setup(props, { emit }) {
     const { t } = useI18n()
+    const app=useAppStore()
     const { getLocalizedText, formatPrice } = useLocalized()
     const { getStockStatusLabel } = useProductLabels()
     const groups = computed(() => {
@@ -60,18 +62,15 @@ export const CatalogResults = defineComponent({
             .filter((amount): amount is number => amount !== null)
           const price = amounts.length ? centsToAmount(Math.min(...amounts)) : productDisplayPrice(p).price
           const title = getLocalizedText(p.title)
-          // Published offer titles use a middle dot between fields. Custom titles remain intact.
-          const parts = title.split(' · ')
-          const structured = parts.every(Boolean) && parts.length === (type === 'ip' ? 4 : 2)
-          const name = structured ? (type === 'ip' ? parts.slice(0, 2).join(' · ') : parts[0]) : title
-          const network = structured ? parts.slice(type === 'ip' ? 2 : 1).join(' · ') : ''
-          const term = specs(p, '周期')
-          const purpose = type === 'ip' ? specs(p, '当前用途') : ''
+          const fields=app.config?.category_catalog_fields?.[p.category_id ?? p.category?.id ?? 0]
+          const keys=[...new Set(activeSkus(p).flatMap(sku=>Object.keys(sku.spec_values ?? {})))]
+          const term=fields?.term ? specs(p,fields.term) : keys.filter(key=>key!==fields?.purpose).map(key=>specs(p,key)).filter(Boolean).join(' · ')
+          const purpose=fields?.purpose ? specs(p,fields.purpose) : ''
           const soldOut = isProductSoldOut(p)
           return <div key={p.id} class="zs-catalog-row">
             <RouterLink class="zs-catalog-name flex min-w-0 items-center gap-2 text-fg hover:text-primary-text hover:underline" to={detail(p)} aria-label={title}>
               {props.showImage(p) && <span class="size-9 shrink-0 overflow-hidden rounded-zs-sm"><SmartImage src={p.images?.[0]} alt="" /></span>}
-              <span>{name}{network && <small class="zs-catalog-network text-muted">{network}</small>}</span>
+              <span>{title}</span>
             </RouterLink>
             <span class="zs-catalog-term text-muted">{term || '—'}</span>
             {type === 'ip' && <span class="zs-catalog-purpose text-muted">{purpose || '—'}</span>}

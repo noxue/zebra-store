@@ -124,3 +124,21 @@ AI Top-up 要求 `extra.category` 为其支持的套餐类型，`extra.provider`
 后台的上游下拉框显示连接名称和 ID。例如选择「渠道1（ID 7）」时，规则保存 `source.id = "7"`；在「发送固定值」填 `p1` 后，命中规则的请求 `extra` 为 `{"provider":"p1"}`。连接名称只用于后台识别，不会自动发给转换器；在上游连接的名称输入框下也有此说明。规则条件与变量的正式清单及边界见 [`card-converter-extra-contract.json`](./card-converter-extra-contract.json)，前端与 Rust 测试均按此文件核对。
 
 绑定保存时校验模板；打开或刷新转换器管理页时，后台重新检查现有绑定的商品、SKU、转换器与可用上游。商品删除时，绑定在同一事务内删除；SKU 删除时，对应的 SKU 绑定一并删除。商品、SKU、上游连接在绑定保存后更新，且模板引用了对应变量时，绑定列表显示复核提示；来源等于条件已无匹配时也显示提示。订单号、数量、金额来自具体订单；站点名称/域名及商品、SKU、上游变量在交付时以当前上下文求值，最后再校验并序列化为 JSON。更新站点设置后，使用站点变量的配置应在转换器页预览并复核。
+
+## 可选的续费查询
+
+商家在「系统设置 → 模板配置」为需要续费的分类选择卡密转换器和 HTTPS 兑换页。设置保存在 `site_config.category_renewal_services`，每个分类 ID 对应一个含 `converter_id` 和 `portal_url` 的对象。列表模板和布局可以独立选择。商品详情只对所有在售 SKU 都绑定该转换器的商品开放入口，支持 SKU 绑定覆盖商品绑定。
+
+商城服务端使用该转换器既有的 Bearer 令牌调用 `POST /integration/v1/renewals/lookup`。这是只读方法。新购、续费、上游资源标识以及周期兼容性由转换器处理。旧转换器可继续提供原有的兑换、健康检查和退款接口。
+
+请求含 `credential`（用户输入的原凭证，可空）、`order_no`（商城已验证归属的已交付子订单号，可空）、`product_id`（原商城商品 ID，可空）、`targets` 和从 0 开始的 `offset`。同时提供订单和凭证时，适配器必须核对二者的关系。订单查询走商城原有会员登录或游客查单验证。匿名入口仅接受凭证。适配器只向有权查询的用户返回所属商城商品和可续费资源。
+
+示例响应：
+
+```json
+{"product_id":42,"targets":[{"label":"工作站 7","expires_unix":2100000000,"reference":"opaque-example"}],"next_offset":null}
+```
+
+查不到时返回 `{"product_id":null,"targets":[],"next_offset":null}`。分页时 `next_offset` 必须递增。商城复核商品的分类、租户可见性和转换器绑定。`reference` 是交给适配器的私有引用，应作为敏感信息处理。商城将它保存在当前页面内存中。
+
+兑换页向打开自己的商城窗口发送 `zebra.renewal.ready.v1`，并附随机 `nonce`。商城核对窗口和配置的兑换页来源后，向该来源发送 `zebra.renewal.selection.v1`，附同一 `nonce`、`reference` 和商城生成的 `product_url`。从兑换页打开商城查单时，商城发送 `zebra.renewal.order-ready.v1`，兑换页以 `zebra.renewal.challenge.v1` 和随机 `nonce` 回复。双方验证来源、窗口和挑战后完成同样的交接。
