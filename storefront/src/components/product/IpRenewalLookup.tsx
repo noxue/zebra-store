@@ -1,9 +1,12 @@
-import { computed, defineComponent, onBeforeUnmount, ref } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { extractCards, lookupTargets, openRenewalPortal, orderCards, type RenewalTarget } from '@/utils/ipRenewalTargets'
 import { useI18n } from 'vue-i18n'
 import { RotateCw } from 'lucide-vue-next'
 import { categoryAPI, productAPI } from '@/api/catalog'
 import { guestOrderAPI, userOrderAPI } from '@/api/order'
 import type { Order, Product } from '@/api/types'
+import { isFulfillmentTruncated } from '@/utils/orderPayment'
 import { ApiError } from '@/api/client'
 import { useUserAuthStore } from '@/stores/userAuth'
 import { useAppStore } from '@/stores/app'
@@ -14,11 +17,12 @@ import { catalogTemplate } from '@/utils/catalogTemplates'
 import { createCategoryMap } from '@/utils/category'
 
 /** Split orders retain each delivered line's own order number for card matching. */
-export function deliveredItems(order: Order): { no: string; id: number }[] {
+export function deliveredItems(order: Order): { no: string; id: number; cards: string[]; truncated: boolean }[] {
   if (order.canceled_at || (order.refund_state && order.refund_state !== 'none')) return []
   if (order.children?.length) return order.children.flatMap(deliveredItems)
   if (!['delivered', 'completed'].includes(order.status) || Number(order.refunded_amount || 0) > 0) return []
-  return (order.items ?? []).flatMap(item => item.product_id ? [{ no: order.order_no, id: item.product_id }] : [])
+  const cards = orderCards(order)
+  return (order.items ?? []).flatMap(item => item.product_id ? [{ no: order.order_no, id: item.product_id, cards, truncated: !!order.fulfillment?.payload_truncated || isFulfillmentTruncated(order.fulfillment) }] : [])
 }
 
 const cardProduct = async (card: string, orderNos: string[], signal: AbortSignal) => {
@@ -39,13 +43,34 @@ export const IpRenewalLookup = defineComponent({
     const { getLocalizedText } = useLocalized()
     const auth = useUserAuthStore()
     const app = useAppStore()
-    const open = ref(false), busy = ref(false), guest = ref(false)
+    const route = useRoute()
+    const open = ref(route.query.renewal === '1'), busy = ref(false), guest = ref(false)
     const orderNo = ref(''), card = ref(''), email = ref(''), password = ref('')
     const feedback = ref(''), matches = ref<Product[]>([])
     const guestOrder = computed(() => !!orderNo.value.trim() && (!auth.isAuthenticated || guest.value))
     const ready = computed(() => (orderNo.value.trim() || card.value.trim()) && (!guestOrder.value || (email.value.trim() && password.value.trim())))
     let current: AbortController | undefined
+    let records: ReturnType<typeof deliveredItems> = []
+    let download: ((no: string) => Promise<Blob>) | undefined
+    let providedCard = ''
+    let cancelHandoff: (() => void) | undefined
+    const targetProduct = ref(0), finding = ref(false)
+    const targetStatus = ref(''), targets = ref<RenewalTarget[]>([])
+    let orderChallenge = ''
+    const portalOrigin = 'https://ip.xiaodianpu.cc'
+    function acceptChallenge(event: MessageEvent) {
+      if (event.origin === portalOrigin && event.source === window.opener && event.data?.type === 'ip-order-challenge' && typeof event.data.nonce === 'string') orderChallenge = event.data.nonce
+    }
+    onMounted(() => {
+      if (route.query.renewal !== '1' || !window.opener) return
+      window.addEventListener('message', acceptChallenge)
+      window.opener.postMessage({ type: 'ip-order-lookup-ready' }, portalOrigin)
+    })
+    onBeforeUnmount(() => window.removeEventListener('message', acceptChallenge))
     function reset() {
+      cancelHandoff?.()
+      records = []; providedCard = ''; download = undefined
+      targets.value = []; targetProduct.value = 0; targetStatus.value = ''; finding.value = false
       current?.abort()
       current = undefined
       busy.value = false
@@ -94,12 +119,57 @@ export const IpRenewalLookup = defineComponent({
             catalogTemplate(catalog.get(p.category_id ?? p.category?.id ?? 0) ?? p.category ?? undefined, catalog, app.config?.category_list_templates) === 'ip')
         }
         feedback.value = matches.value.length ? 'matched' : 'empty'
-        if (matches.value.length) card.value = password.value = ''
+        if (matches.value.length) {
+          records = entries.filter(item => matches.value.some(p => p.id === item.id))
+          if (!secret && records.some(item => item.truncated)) {
+            const credentials = guestOrder.value ? { email: email.value.trim(), order_password: password.value } : undefined
+            download = order => credentials ? guestOrderAPI.downloadFulfillment(order, credentials) : userOrderAPI.downloadFulfillment(order)
+          }
+          providedCard = secret
+          card.value = password.value = ''
+        }
       } catch (err) {
         if (!request.signal.aborted) feedback.value = err instanceof ApiError && [401, 403, 404].includes(err.httpStatus) ? 'empty' : 'retry'
       } finally {
         if (current === request) busy.value = false
       }
+    }
+    async function findOriginal(p: Product) {
+      current?.abort()
+      const request = new AbortController()
+      current = request
+      targets.value = []
+      targetStatus.value = ''
+      targetProduct.value = p.id
+      finding.value = true
+      const lines = records.filter(item => item.id === p.id)
+      try {
+        const ownedCards = new Set(lines.flatMap(item => item.cards))
+        if (download) {
+          for (const no of new Set(lines.filter(item => item.truncated).map(item => item.no))) {
+            const full = await (await download(no)).text()
+            if (request.signal.aborted) return
+            for (const value of extractCards(full)) ownedCards.add(value)
+          }
+        }
+        const candidates = providedCard ? [providedCard] : [...ownedCards]
+        const found = await lookupTargets(p.id, candidates, [...new Set(lines.map(item => item.no))], request.signal)
+        if (request.signal.aborted) return
+        targets.value = found
+        targetStatus.value = found.length ? 'pick' : 'noTarget'
+      } catch {
+        if (!request.signal.aborted) targetStatus.value = 'retry'
+      } finally { if (current === request) finding.value = false }
+    }
+    function useTarget(target: RenewalTarget, p: Product) {
+      cancelHandoff?.()
+      if (orderChallenge && window.opener && !window.opener.closed) {
+        window.opener.postMessage({ type: 'ip-renewal-selection', nonce: orderChallenge, card: target.card, ip: target.ip, slug: p.slug }, portalOrigin)
+        close()
+        window.close()
+        return
+      }
+      cancelHandoff = openRenewalPortal(target, p.slug, () => { targetStatus.value = 'popup' })
     }
     const field = (label: string, value: typeof card, type: string, max: number) => <label class="grid gap-1 text-sm font-medium text-fg">
       {t('ipRenewal.' + label)}
@@ -120,6 +190,14 @@ export const IpRenewalLookup = defineComponent({
         {matches.value.map(p => <div key={p.id} class="mt-2 grid gap-2 rounded-zs border border-line p-3">
           <strong>{getLocalizedText(p.title)}</strong>
           <span class="text-sm text-muted">{activeSkus(p).map(s => s.spec_values?.['周期']).map(value => typeof value === 'string' ? value : value && typeof value === 'object' ? getLocalizedText(value as Record<string, unknown>) : '').filter(Boolean).join(' / ')}</span>
+          <Button variant="outline" disabled={finding.value} onClick={() => void findOriginal(p)}>{t('ipRenewal.findTarget')}</Button>
+          {targetProduct.value === p.id && <div aria-live="polite" class="grid gap-2">
+            <span class="text-sm text-muted">{t('ipRenewal.' + (finding.value ? 'looking' : targetStatus.value || 'looking'))}</span>
+            {targets.value.map(item => <button type="button" class="grid min-h-11 gap-1 rounded-zs-sm border border-primary/30 bg-primary-soft p-3 text-start" onClick={() => useTarget(item, p)}>
+              <strong>{item.ip}</strong><small>{t('ipRenewal.until', { date: new Date(item.expires * 1000).toLocaleDateString(app.locale) })}</small>
+              <span class="text-sm text-primary-text">{t('ipRenewal.renewThis')}</span>
+            </button>)}
+          </div>}
           <Button variant="soft" to={{ name: 'product-detail', params: { slug: p.slug } }} onClick={close}>{t('catalogBrowse.choosePlan')}</Button>
         </div>)}
       </Modal>

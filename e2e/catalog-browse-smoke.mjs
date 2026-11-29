@@ -10,12 +10,13 @@ const artifacts=path.join(base,'run-'+new Date().toISOString().replaceAll(':','-
 await fs.mkdir(artifacts,{recursive:true});
 await fs.writeFile(path.join(artifacts,'run.json'),JSON.stringify({status:'running'})+'\n');
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{})});
-const origin='http://catalog-browse.test',US='provider:country:000Ab';
+const origin='https://catalog-browse.test',US='provider:country:000Ab';
 const dimensions=['family','project','country','city','ip_type','line'];
 const envelope=data=>({status_code:0,msg:'ok',data});
 function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};}
 async function within(promise,label){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out')),30000);})]);}finally{clearTimeout(timer);}}
 function product(id,slug,title,metadata,category=1){return{id,slug,title:{'zh-CN':title},metadata,category_id:category,category:{id:category,parent_id:0,slug:category===1?'ip':'sms',name:{'zh-CN':category===1?'IP服务':'接码服务'}},price_amount:'10.00',purchase_type:'guest',fulfillment_type:'upstream',stock_display_mode:'exact',stock_status:'in_stock',skus:[{id:id*10,sku_code:'PLAN-'+id,spec_values:{周期:'30天'},price_amount:'10.00',is_active:true,upstream_stock:10,stock_status:'in_stock'}]};}
+const oldIpCard='SC2.'+'A'.repeat(43);
 const initial=[
  product(101,'us-ip','美国IP服务',{family:'ip',country:US,city:'city:us01',ip_type:'native',line:'NONE'}),
  product(102,'ca-ip','加拿大IP服务',{family:'ip',country:'CA',city:'city:ca01',ip_type:'broadcast',line:'RECOMMENDED'}),
@@ -42,10 +43,22 @@ try {
   const json=async(route,data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
   await context.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url()),q=url.searchParams;
+   if(url.href==='https://ip.xiaodianpu.cc/api/v1/portal/renewal-targets'){
+    const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST','access-control-allow-headers':'Content-Type'};
+    if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+    const body=req.postDataJSON();assert.deepEqual(body.cards,[oldIpCard]);assert.equal(body.product_id,101);
+    await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify({targets:[{index:0,ip:'192.0.2.7',expires_unix:2100000000}]})});return;
+   }
+   if(url.origin==='https://ip.xiaodianpu.cc' && url.pathname==='/'){
+    await route.fulfill({contentType:'text/html',body:`<body><script>
+     window.addEventListener('message',e=>{if(e.origin==='https://catalog-browse.test' && e.source===opener && e.data.nonce==='browser-fixture' && e.data.card==='${oldIpCard}' && e.data.ip==='192.0.2.7' && e.data.slug==='us-ip')document.body.textContent='renewal target verified'});
+     opener.postMessage({type:'ip-renewal-ready',nonce:'browser-fixture'},'https://catalog-browse.test');
+    </script></body>`});return;
+   }
    if(url.href==='https://ip.xiaodianpu.cc/api/v1/portal/renewal-product'){
     const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Content-Type'};
     if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
-    const body=req.postDataJSON();assert.equal(body.card,'TEST-LOOKUP');assert(!req.headers().cookie);
+    const body=req.postDataJSON();assert.equal(body.card,oldIpCard);assert(!req.headers().cookie);
     await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify({product_id:101})});return;
    }
    if(url.origin!==origin){unexpected.push(url.origin);await route.abort();return;}
@@ -71,7 +84,7 @@ try {
     if(url.pathname==='/api/v1/public/products/by-id/101'){await json(route,envelope(initial[0]));return;}
     if(url.pathname==='/api/v1/guest/orders/TST-ORDER'){
      assert(req.headers().authorization?.startsWith('Guest '));
-     await json(route,envelope({order_no:'TST-ORDER',status:'delivered',items:[{product_id:101}]}));return;
+     await json(route,envelope({order_no:'TST-ORDER',status:'delivered',fulfillment:{payload:'Your card: '+oldIpCard},items:[{product_id:101}]}));return;
     }
     if(url.pathname==='/api/v1/public/products/us-ip'){await json(route,envelope(initial[0]));return;}
     if(url.pathname==='/api/v1/public/products'){
@@ -190,9 +203,14 @@ try {
     if(how!=='card'){
      await sheet.getByLabel('原订单号').fill('TST-ORDER');await sheet.getByLabel('下单邮箱').fill('test@example.invalid');await sheet.getByLabel('查单密码').fill('test-fixture');
     }
-    if(how!=='order')await sheet.getByLabel('原 IP 卡密').fill('TEST-LOOKUP');
+    if(how!=='order')await sheet.getByLabel('原 IP 卡密').fill(oldIpCard);
     await sheet.getByRole('button',{name:'查找续费商品'}).click();
     await sheet.getByText('美国IP服务',{exact:true}).waitFor();
+    if(how==='order'){
+     await sheet.getByRole('button',{name:'找出订单或卡密里的原 IP'}).click();
+     const waitTab=context.waitForEvent('page');await sheet.getByRole('button',{name:/192.0.2.7/}).click();
+     const targetPage=await waitTab;await targetPage.getByText('renewal target verified',{exact:true}).waitFor();assert(!targetPage.url().includes(oldIpCard));await targetPage.close();
+    }
     if(how==='card')await page.screenshot({path:path.join(artifacts,`renewal-${mode}-${width}.png`),animations:'disabled'});
     assert.equal(await sheet.getByText('加拿大IP服务',{exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
