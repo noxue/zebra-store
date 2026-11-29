@@ -397,6 +397,14 @@ body {
   opacity: 0;
 }
 
+html:has(.zs-category-sheet[open]) { overflow: hidden; }
+.zs-category-sheet[open] { animation: zs-sheet-up 0.2s ease-out; }
+.zs-category-sheet::backdrop { background: var(--zs-overlay); }
+@keyframes zs-sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

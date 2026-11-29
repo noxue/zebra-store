@@ -29,9 +29,10 @@ const results=[];
 try {
  for(const mode of ['card','list'])for(const width of [360,390,1280]){
   const context=await browser.newContext({viewport:{width,height:900},locale:'zh-CN',reducedMotion:'reduce',serviceWorkers:'block'});
-  const state={rename:false,addRegion:false,failProducts:false,failOptions:false,delayOld:false,productReads:0};
+  const state={rename:false,addRegion:false,failProducts:false,failCategories:false,delayCapabilities:false,failOptions:false,delayOld:false,productReads:0};
   let imageSettings={};
   const oldSeen=deferred(),releaseOld=deferred();
+  const pendingCapabilities=deferred(),finishCapabilities=deferred();
   const errors=[],unexpected=[],writes=[],requests=[];
   const catalog=()=>state.addRegion?[...initial,product(399,'new-region','新增地区服务',{family:'ip',country:'region:NEW.01',city:'city:new01',ip_type:'native',line:'NONE'})]:initial;
   const label=(dimension,id)=>({family:{ip:'静态IP',sms:'接码'},project:{OPENAI:'OpenAI'},ip_type:{native:'原生IP',broadcast:'广播IP'},line:{NONE:'普通线路',RECOMMENDED:'推荐线路'},country:{[US]:state.rename?'美国（更新名称）':'美国',CA:'加拿大',NZ:'新西兰','region:NEW.01':'新增地区'},city:{'city:us01':'美国城市','city:ca01':'多伦多','city:nz01':'奥克兰','city:new01':'新增城市'}}[dimension]?.[id] || '示例地区'+id);
@@ -63,8 +64,13 @@ try {
    if(url.pathname.startsWith('/api/v1/')){
     requests.push({path:url.pathname,params:Object.fromEntries(q)});
     if(url.pathname==='/api/v1/public/config'){await json(route,envelope({brand:{site_name:'示例商店'},category_renewal_services:{1:{converter_id:37,portal_url:'https://subscriptions.example.test/extend',locator_label:'工作站编号'}},category_catalog_fields:{1:{term:'周期',purpose:'当前用途'}},currency:'CNY',template_mode:mode,category_product_images:imageSettings,languages:['zh-CN'],theme:{effects:{sakura:false,sparkle:false}},captcha:{provider:'none'}}));return;}
-    if(url.pathname==='/api/v1/public/categories'){await json(route,envelope([{id:1,parent_id:0,slug:'ip',name:{'zh-CN':'IP服务'}},{id:2,parent_id:0,slug:'sms',name:{'zh-CN':'接码服务'}}]));return;}
-    if(url.pathname==='/api/v1/public/catalog-facets'){await json(route,envelope({schema_version:1,revision_format:'decimal_string',dimensions,supports_product_filters:true,supports_value_search:true}));return;}
+    if(url.pathname==='/api/v1/public/categories'){
+     if(state.failCategories){await json(route,{status_code:503,msg:'Unavailable'},503);return;}
+     await json(route,envelope([{id:1,parent_id:0,slug:'ip',name:{'zh-CN':'IP服务'}},{id:2,parent_id:0,slug:'sms',name:{'zh-CN':'接码服务'}},{id:3,parent_id:2,slug:'sms-child',name:{'zh-CN':'接码子分类'}}]));return;
+    }
+    if(url.pathname==='/api/v1/public/catalog-facets'){
+     if(state.delayCapabilities){pendingCapabilities.resolve();await finishCapabilities.promise;}
+     await json(route,envelope({schema_version:1,revision_format:'decimal_string',dimensions,supports_product_filters:true,supports_value_search:true}));return;}
     if(url.pathname==='/api/v1/public/catalog-facet-values'){
      if(state.failOptions&&q.get('option_search')==='加拿大'){await json(route,{status_code:429,msg:'SYNTHETIC_PRIVATE_RATE_RESPONSE',data:null},429);return;}
      const key=q.get('dimension'),groups=new Map();
@@ -253,6 +259,52 @@ try {
     await page.getByRole('heading',{name:'美国IP服务',exact:true}).waitFor();
     assert.equal(await page.locator('[data-product-gallery]').count(),Number(detailImage));
     assert(await page.getByRole('button',{name:'立即购买',exact:true}).first().isEnabled());
+   }
+   const categoryMenu = page.getByRole('button', {name: '商品分类', exact: true});
+   const sheet = page.getByRole('dialog', {name: '商品分类', exact: true});
+   if (width < 1024) {
+    assert.equal(await categoryMenu.locator('xpath=ancestor::nav').getByRole('link', {name:'购物车'}).count(), 0);
+    state.failCategories = true;
+    await categoryMenu.click();
+    await sheet.getByRole('alert').waitFor();
+    state.failCategories = false;
+    await sheet.getByRole('button', {name:'重试'}).click();
+    await sheet.getByRole('link', {name:'接码子分类'}).click();
+    await page.waitForURL('**/categories/sms-child');
+    await sheet.waitFor({state:'hidden'});
+    await categoryMenu.click();
+    const current = sheet.getByRole('link', {name:'接码子分类'});
+    await current.waitFor();
+    assert.equal(await current.getAttribute('aria-current'), 'page');
+    await current.click();
+    await sheet.waitFor({state:'hidden'});
+    await categoryMenu.click();
+    await sheet.getByRole('link', {name:'IP服务'}).click();
+    await page.waitForURL('**/categories/ip');
+    await page.locator('[data-list-template="ip"] .zs-catalog-row').first().waitFor();
+    await categoryMenu.click();
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({state:'hidden'});
+    assert(await categoryMenu.evaluate(el => document.activeElement === el));
+    await categoryMenu.click();
+    await sheet.getByRole('button', {name:'关闭'}).click();
+    // A category chosen while the listing is still loading its capabilities must win.
+    state.delayCapabilities = true;
+    await page.goto(origin+'/products', {waitUntil:'domcontentloaded'});
+    await within(pendingCapabilities.promise, 'Initial capabilities request');
+    await categoryMenu.click();
+    await sheet.getByRole('link', {name:'IP服务'}).click();
+    await page.waitForURL('**/categories/ip');
+    const initialProducts = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/public/products');
+    finishCapabilities.resolve();
+    assert.equal(new URL((await initialProducts).url()).searchParams.get('category_id'), '1');
+    await categoryMenu.click();
+    await page.setViewportSize({width:1280,height:900});
+    await sheet.waitFor({state:'hidden'});
+    assert.equal(await categoryMenu.isVisible(), false);
+   } else {
+    assert.equal(await categoryMenu.isVisible(), false);
+    assert(await page.getByRole('link', {name:'购物车',exact:true}).first().isVisible());
    }
    assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert.deepEqual(writes,[]);
    results.push({mode,width,visibleIpRows:rows,urlIdentity:true,paging:true,parentSwitch:true,errorsDistinct:true,staleResponseDiscarded:true,renameStable:true,newRegion:true,invalidUrlBlocked:true,inlineAboveProducts:true,overflow:false,financialWrites:0});

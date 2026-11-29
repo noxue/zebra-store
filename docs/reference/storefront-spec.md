@@ -358,7 +358,7 @@ Other config keys in use:
   - Cart with a count badge that bounces on change; guest orders link; login or "me" + logout; theme toggle; language popover.
   - Mobile "more" drawer (Teleport) with secondary items.
 - **Footer.vue:** brand, description, quick links, `footer_links`, Telegram/WhatsApp contacts, terms and privacy links, copyright.
-- **MobileBottomNav.vue:** Home, Products (hidden in list mode), Cart (with badge), Me (goes to `/auth/login` when logged out).
+- **MobileBottomNav.vue:** Home, Products (hidden in list mode), Categories (opens a bottom sheet linking to public category pages), Me (goes to `/auth/login` when logged out).
 - **ProductCard.vue:**
   - Image (4:3), sold-out overlay, tags, category, title.
   - Badges: purchase type, fulfillment type, stock.

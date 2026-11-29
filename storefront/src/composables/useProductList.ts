@@ -1,15 +1,16 @@
 import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { categoryAPI, productAPI } from '@/api/catalog'
+import { productAPI } from '@/api/catalog'
 import type { Category, Product, ProductListParams, SiteConfig } from '@/api/types'
-import { buildCategoryGroups, createCategoryMap, normalizeCategoryParentId, type PublicCategory } from '@/utils/category'
+import { createCategoryMap, normalizeCategoryParentId, type PublicCategory } from '@/utils/category'
 import { catalogLayout, catalogTemplate, productImageVisible, templateDimensions } from '@/utils/catalogTemplates'
 import { debounce } from '@/utils/debounce'
 import { CatalogResponseError, catalogReadError, type CatalogReadError } from '@/utils/catalogReadError'
 import { parseFacetQuery, withoutFacetQuery } from '@/utils/catalogFacets'
 import { useCatalogFacets } from './useCatalogFacets'
 import { useLocalized } from './useLocalized'
+import { usePublicCategories } from './usePublicCategories'
 
 export interface UseProductListOptions {
   config?: () => SiteConfig | null
@@ -30,7 +31,7 @@ export function useProductList(options: UseProductListOptions = {}) {
   const loading = ref(true)
   const ready = ref(false)
   const products = ref<Product[]>([])
-  const categories = ref<Category[]>([])
+  const { categories, categoryGroups, categoryError, loadCategories } = usePublicCategories()
   const selectedCategory = ref<number | null>(null)
   const searchQuery = ref('')
   const categoryMap = computed(() => createCategoryMap(categories.value as PublicCategory[]))
@@ -42,7 +43,6 @@ export function useProductList(options: UseProductListOptions = {}) {
   const dimensions = computed(() => templateDimensions[template.value])
   const facets = useCatalogFacets(selectedCategory, searchQuery, dimensions)
   const error = ref<CatalogReadError | null>(null)
-  const categoryError = ref(false)
   const routeQueryError = ref(false)
   const currentPage = ref(1)
   const pageSize = computed(() => template.value === 'standard' ? defaultPageSize : 40)
@@ -51,7 +51,6 @@ export function useProductList(options: UseProductListOptions = {}) {
   const showFilterDrawer = ref(false)
   const expandedParentIds = ref<number[]>([])
 
-  const categoryGroups = computed(() => buildCategoryGroups(categories.value as PublicCategory[]))
   const hasFilters = computed(() => selectedCategory.value !== null || searchQuery.value.trim() !== '' || facets.hasSelection.value || facets.routeError.value || routeQueryError.value)
   const blocked = computed(() => facets.blocked.value || routeQueryError.value)
 
@@ -119,18 +118,6 @@ export function useProductList(options: UseProductListOptions = {}) {
       }
     } finally {
       if (!disposed && version === listingVersion) loading.value = false
-    }
-  }
-
-  const loadCategories = async () => {
-    categoryError.value = false
-    try {
-      const res = await categoryAPI.list()
-      if (disposed) return
-      if (!Array.isArray(res.data)) throw new CatalogResponseError()
-      categories.value = res.data
-    } catch {
-      if (!disposed) categoryError.value = true
     }
   }
 
@@ -244,6 +231,8 @@ export function useProductList(options: UseProductListOptions = {}) {
     syncExpanded()
     await facets.initialize(false)
     if (disposed) return
+    // The mobile menu and browser history can change the route during this request.
+    syncFromRoute()
     initializing = false
     ready.value = true
     await loadProducts()
