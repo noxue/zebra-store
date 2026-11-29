@@ -33,7 +33,7 @@ export function useHome() {
 
   const banner = useBannerCarousel()
   const quickBuy = useQuickBuy()
-  const list = useProductList({ templates: () => appStore.config?.category_list_templates, pageSize: LIST_PAGE_SIZE, homeRouteName: 'home' })
+  const list = useProductList({ config: () => appStore.config, pageSize: LIST_PAGE_SIZE, homeRouteName: 'home' })
   const groups = useProductListGroups(list.products, list.categoryMap)
 
   const featured = ref<Product[]>([])

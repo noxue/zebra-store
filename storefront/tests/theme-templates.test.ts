@@ -16,6 +16,7 @@ import { useTheme } from '@/utils/theme'
 
 vi.mock('@/composables/useHome', () => ({
   useHome: () => ({
+    list: { templateFor: () => 'standard', showListImage: () => true, showDetailImage: () => true },
     banner: {}, featured: ref([]), featuredLoading: ref(false), latestVisible: ref(false), posts: ref([]),
     isListMode: ref(false), quickBuy: { product: ref(null), open: ref(false), close: vi.fn() },
     announcement: ref(null),

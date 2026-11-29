@@ -11,6 +11,7 @@ import { ProductBadges } from './ProductBadges'
 export const ProductListItem = defineComponent({
   name: 'ProductListItem',
   props: {
+    showImage: { type: Boolean, default: true },
     product: { type: Object as PropType<Product>, required: true },
     index: { type: Number, default: 0 },
   },
@@ -31,9 +32,9 @@ export const ProductListItem = defineComponent({
           style={{ animation: `zs-pop .35s ${props.index * 30}ms both` }}
           onClick={() => emit('click', p.slug)}
         >
-          <div class="relative size-14 shrink-0 overflow-hidden rounded-zs-sm md:size-16">
+          {props.showImage && <div class="relative size-14 shrink-0 overflow-hidden rounded-zs-sm md:size-16">
             <SmartImage src={p.images?.[0]} alt={getLocalizedText(p.title)} />
-          </div>
+          </div>}
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <h4 class="truncate text-sm font-bold text-fg md:text-base">{getLocalizedText(p.title)}</h4>

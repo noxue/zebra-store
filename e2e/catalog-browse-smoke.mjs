@@ -23,11 +23,13 @@ const initial=[
  product(104,'nz-ip','新地区服务',{family:'ip',country:'NZ',city:'city:nz01',ip_type:'native',line:'NONE'}),
  ...Array.from({length:22},(_,i)=>product(200+i,'region-'+i,'地区套餐'+i,{family:'ip',country:'A'+String(i).padStart(2,'0'),city:'city:a'+i,ip_type:'native',line:'NONE'})),
 ];
+initial[0].images=['/favicon.svg'];
 const results=[];
 try {
  for(const mode of ['card','list'])for(const width of [360,390,1280]){
   const context=await browser.newContext({viewport:{width,height:900},locale:'zh-CN',reducedMotion:'reduce',serviceWorkers:'block'});
   const state={rename:false,addRegion:false,failProducts:false,failOptions:false,delayOld:false,productReads:0};
+  let imageSettings={};
   const oldSeen=deferred(),releaseOld=deferred();
   const errors=[],unexpected=[],writes=[],requests=[];
   const catalog=()=>state.addRegion?[...initial,product(399,'new-region','新增地区服务',{family:'ip',country:'region:NEW.01',city:'city:new01',ip_type:'native',line:'NONE'})]:initial;
@@ -44,7 +46,7 @@ try {
    if(req.method()!=='GET'){writes.push(url.pathname);await json(route,{status_code:405,msg:'Read-only fixture',data:null},405);return;}
    if(url.pathname.startsWith('/api/v1/')){
     requests.push({path:url.pathname,params:Object.fromEntries(q)});
-    if(url.pathname==='/api/v1/public/config'){await json(route,envelope({brand:{site_name:'示例商店'},currency:'CNY',template_mode:mode,languages:['zh-CN'],theme:{effects:{sakura:false,sparkle:false}},captcha:{provider:'none'}}));return;}
+    if(url.pathname==='/api/v1/public/config'){await json(route,envelope({brand:{site_name:'示例商店'},currency:'CNY',template_mode:mode,category_product_images:imageSettings,languages:['zh-CN'],theme:{effects:{sakura:false,sparkle:false}},captcha:{provider:'none'}}));return;}
     if(url.pathname==='/api/v1/public/categories'){await json(route,envelope([{id:1,parent_id:0,slug:'ip',name:{'zh-CN':'IP服务'}},{id:2,parent_id:0,slug:'sms',name:{'zh-CN':'接码服务'}}]));return;}
     if(url.pathname==='/api/v1/public/catalog-facets'){await json(route,envelope({schema_version:1,revision_format:'decimal_string',dimensions,supports_product_filters:true,supports_value_search:true}));return;}
     if(url.pathname==='/api/v1/public/catalog-facet-values'){
@@ -60,6 +62,7 @@ try {
      const page=Number(q.get('page')||1),size=Number(q.get('page_size')||20),total=items.length;
      await json(route,{...envelope(items.slice((page-1)*size,page*size)),pagination:{page,page_size:size,total,total_page:Math.ceil(total/size)}});return;
     }
+    if(url.pathname==='/api/v1/public/products/us-ip'){await json(route,envelope(initial[0]));return;}
     if(url.pathname==='/api/v1/public/products'){
      state.productReads++;
      if(state.failProducts){await json(route,{status_code:503,msg:'SYNTHETIC_PRIVATE_PRODUCT_RESPONSE',data:null},503);return;}
@@ -180,6 +183,21 @@ try {
    assert.equal(await controls().getByRole('button',{name:'IP类型',exact:true}).count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
    await page.screenshot({path:path.join(artifacts,`sms-template-${mode}-${width}.png`)});
+   // Deliberately keep the upload in the fixture, even when the template hides it.
+   for (const [listImage, detailImage] of [[false,false],[true,false],[false,true]]) {
+    imageSettings = listImage || detailImage ? {1:{list:listImage,detail:detailImage}} : {};
+    await page.goto(origin+'/categories/ip');
+    const offer=page.locator('.zs-catalog-row').filter({has:page.getByRole('link',{name:'美国IP服务',exact:true})});
+    await offer.waitFor();
+    assert.equal(await offer.locator('img').count(),Number(listImage));
+    await offer.getByRole('button').click();
+    const dialog=page.getByRole('dialog');await dialog.waitFor();
+    assert.equal(await dialog.locator('img').count(),Number(detailImage));
+    await page.goto(origin+'/products/us-ip');
+    await page.getByRole('heading',{name:'美国IP服务',exact:true}).waitFor();
+    assert.equal(await page.locator('[data-product-gallery]').count(),Number(detailImage));
+    assert(await page.getByRole('button',{name:'立即购买',exact:true}).first().isEnabled());
+   }
    assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert.deepEqual(writes,[]);
    results.push({mode,width,visibleIpRows:rows,urlIdentity:true,paging:true,parentSwitch:true,errorsDistinct:true,staleResponseDiscarded:true,renameStable:true,newRegion:true,invalidUrlBlocked:true,inlineAboveProducts:true,overflow:false,financialWrites:0});
    await fs.writeFile(path.join(artifacts,'results.json'),JSON.stringify(results,null,2)+'\n');

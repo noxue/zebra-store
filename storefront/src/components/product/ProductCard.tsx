@@ -12,6 +12,7 @@ import { ProductBadges } from './ProductBadges'
 export const ProductCard = defineComponent({
   name: 'ProductCard',
   props: {
+    showImage: { type: Boolean, default: true },
     product: { type: Object as PropType<Product>, required: true },
     index: { type: Number, default: 0 },
     maxTags: { type: Number, default: 2 },
@@ -50,7 +51,7 @@ export const ProductCard = defineComponent({
           style={{ animation: `zs-pop .4s ${props.index * 50}ms both` }}
           onClick={() => emit('click', p.slug)}
         >
-          <div class="relative aspect-[4/3] shrink-0 overflow-hidden rounded-t-[var(--zs-radius-lg)] bg-surface-muted">
+          {props.showImage && <div class="relative aspect-[4/3] shrink-0 overflow-hidden rounded-t-[var(--zs-radius-lg)] bg-surface-muted">
             {src ? (
               <img
                 src={src}
@@ -84,7 +85,7 @@ export const ProductCard = defineComponent({
                 ))}
               </div>
             )}
-          </div>
+          </div>}
           <div class="flex flex-1 flex-col p-3 md:p-4">
             {p.category?.name && (
               <div class="mb-1 truncate text-[11px] font-bold tracking-wider text-secondary-text">
@@ -92,7 +93,10 @@ export const ProductCard = defineComponent({
               </div>
             )}
             <h3 class="mb-2 line-clamp-1 text-sm font-bold text-fg md:text-base">{title}</h3>
-            <ProductBadges product={p} compactMobile />
+            {!props.showImage && !!p.tags?.length && <div class="mb-2 flex flex-wrap gap-1">
+              {p.tags.slice(0, props.maxTags).map(tag => <Badge key={tag} size="xs">{tag}</Badge>)}
+            </div>}
+            <ProductBadges product={p} compactMobile={props.showImage} />
             <p class="mt-2 hidden text-sm text-muted md:line-clamp-2">{getLocalizedText(p.description)}</p>
             <div class="mt-auto flex items-end justify-between gap-2 border-t border-dashed border-line pt-3">
               <div class="flex min-w-0 flex-col">

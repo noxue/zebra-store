@@ -14,6 +14,7 @@ import { PriceBlock, RulePanels, SkuSelector } from './PurchaseParts'
 export const ProductQuickBuy = defineComponent({
   name: 'ProductQuickBuy',
   props: {
+    showImage: { type: Boolean, default: true },
     product: { type: Object as PropType<Product | null>, default: null },
     open: Boolean,
   },
@@ -45,9 +46,9 @@ export const ProductQuickBuy = defineComponent({
               p && (
                 <div class="space-y-5">
                   <div class="flex gap-4">
-                    <div class="size-20 shrink-0 overflow-hidden rounded-zs border border-line sm:size-24">
+                    {props.showImage && <div class="size-20 shrink-0 overflow-hidden rounded-zs border border-line sm:size-24">
                       <SmartImage src={p.images?.[0] || p.category?.icon} alt={title.value} />
-                    </div>
+                    </div>}
                     <div class="min-w-0 space-y-2">
                       <h4 class="zs-title line-clamp-2 text-lg text-fg">{title.value}</h4>
                       <ProductBadges product={p} />

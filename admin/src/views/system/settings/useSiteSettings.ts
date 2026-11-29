@@ -71,6 +71,7 @@ export function useSiteSettings() {
     scripts: [] as SiteScriptItem[],
     footer_links: [] as FooterLinkItem[],
     storefront_template: 'classic' as StorefrontTemplate,
+    category_product_images: {} as Record<string, Partial<Record<'list' | 'detail', boolean>>>,
     category_list_templates: {} as Record<string, string>,
     template_mode: 'card' as 'card' | 'list',
     theme: createThemeForm(),
@@ -122,6 +123,15 @@ export function useSiteSettings() {
     form.storefront_template = normalizeStorefrontTemplate(data.storefront_template)
     form.category_list_templates = Object.fromEntries(Object.entries(asRecord(data.category_list_templates))
       .filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+    form.category_product_images = {}
+    for (const [id, value] of Object.entries(asRecord(data.category_product_images))) {
+      const images = asRecord(value)
+      for (const surface of ['list', 'detail'] as const) {
+        if (typeof images[surface] === 'boolean') {
+          (form.category_product_images[id] ??= {})[surface] = images[surface]
+        }
+      }
+    }
     form.theme = normalizeTheme(data.theme)
     // Existing vault installations saved classic colours while the storefront ignored the template.
     if (form.storefront_template !== 'classic' && form.theme.default_mode === 'system' && form.theme.effects.sakura && isClassicPalette(form.theme)) {
@@ -215,6 +225,8 @@ export function useSiteSettings() {
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
       category_list_templates: { ...form.category_list_templates },
+      category_product_images: Object.fromEntries(Object.entries(form.category_product_images)
+        .filter(([, images]) => Object.keys(images).length > 0)),
       theme: buildThemePayload(form.theme, raw.theme),
     }
   }

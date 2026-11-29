@@ -70,7 +70,7 @@ describe('RFD-08 wallet converter refund', () => {
     expect(d.refundTab.value).toBe('wallet')
   })
   it('reports card synchronization separately after a successful wallet credit', async () => {
-    const order = { ...sample, user_id: 9, wallet_paid_amount: '125.00', online_paid_amount: '0.00', original_refund_supported: false }
+    const order = { ...sample, paid_at: new Date().toISOString(), user_id: 9, wallet_paid_amount: '125.00', online_paid_amount: '0.00', original_refund_supported: false }
     const syncing = { ...order, refunded_amount: '125.00', refund_state: 'syncing' as const }
     vi.mocked(adminAPI.getOrder).mockResolvedValue(envelope(syncing))
     vi.spyOn(adminAPI, 'refundOrderToWallet').mockResolvedValue(envelope({ order: syncing, transaction: null, refund_state: 'syncing', attempt: null }))

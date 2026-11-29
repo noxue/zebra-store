@@ -73,6 +73,16 @@ describe('settingsUtils: theme', () => {
     expect(settings.buildSitePayload()).toMatchObject({ template_mode: 'list', category_list_templates: { 9: 'standard' } })
     expect(settings.buildSitePayload().category_list_templates).not.toHaveProperty('8')
   })
+  it('round trips independent category image settings and removes reset overrides', () => {
+    const settings = useSiteSettings()
+    settings.loadSite({ category_product_images: { 2: { list: false, detail: true }, 3: { detail: false }, 4: null } })
+    expect(settings.form.category_product_images[2]).toEqual({ list: false, detail: true })
+    delete settings.form.category_product_images[2]!.detail
+    delete settings.form.category_product_images[3]!.detail
+    expect(settings.buildSitePayload().category_product_images).toEqual({ 2: { list: false } })
+    settings.loadSite({})
+    expect(settings.form.category_product_images).toEqual({})
+  })
   it('keeps uploaded customer-service QR paths when saving main-site settings', () => {
     const settings = useSiteSettings()
     settings.loadSite({ contact: { telegram: 'https://t.me/main', wechat_id: 'main_wechat', telegram_qr_code: '/uploads/common/tg.png', wechat_qr_code: '/uploads/common/support.png', qq_number: '12345', qq_group: '67890', wechat_group_qr_code: '/uploads/common/group.png' } })

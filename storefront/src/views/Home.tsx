@@ -40,7 +40,7 @@ export default defineComponent({
             </div>
           ) : (
             h.featuredLoading.value ? <ProductGrid loading /> :
-              <CatalogResults products={h.featured.value} templateFor={h.list.templateFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
+              <CatalogResults products={h.featured.value} showImage={h.list.showListImage} templateFor={h.list.templateFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
           )}
         </section>
 
@@ -146,7 +146,7 @@ export default defineComponent({
                       : group.categoryName}
                     <span class="zs-num text-xs text-muted">({l.selectedCategory.value === group.categoryId ? l.total.value : group.products.length})</span>
                   </h3>
-                  <CatalogResults rows products={group.products} templateFor={l.templateFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
+                  <CatalogResults rows products={group.products} showImage={l.showListImage} templateFor={l.templateFor} onOpen={h.goToProduct} onQuickBuy={h.quickBuy.show} />
                 </div>
               ))
             )}
@@ -160,7 +160,7 @@ export default defineComponent({
       <div class="zs-page space-y-14 py-6">
         {appStore.config?.theme?.show_home_hero !== false && (!h.isListMode.value || !h.list.selectedCategory.value) && <HomeHero carousel={h.banner} />}
         {h.isListMode.value ? listMode() : cardMode()}
-        <ProductQuickBuy product={h.quickBuy.product.value} open={h.quickBuy.open.value} onClose={h.quickBuy.close} />
+        <ProductQuickBuy showImage={h.list.showDetailImage(h.quickBuy.product.value)} product={h.quickBuy.product.value} open={h.quickBuy.open.value} onClose={h.quickBuy.close} />
         {h.announcement.value && (
           <AnnouncementModal
             announcement={h.announcement.value}

@@ -1,9 +1,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { productAPI } from '@/api/catalog'
+import { categoryAPI, productAPI } from '@/api/catalog'
 import type { Product, RelatedPost } from '@/api/types'
 import { useAppStore } from '@/stores/app'
+import { createCategoryMap, type PublicCategory } from '@/utils/category'
+import { productImageVisible } from '@/utils/catalogTemplates'
 import { getImageUrl } from '@/utils/image'
 import { useLocalized } from './useLocalized'
 import { usePageTitle } from './usePageTitle'
@@ -20,6 +22,9 @@ export function useProductDetail() {
   const error = ref(false)
   const product = ref<Product | null>(null)
   const currentImage = ref('')
+  const categories = ref(new Map<number, PublicCategory>())
+  const showImage = computed(() => productImageVisible(product.value, 'detail', categories.value, appStore.config))
+  let loadVersion = 0
 
   const purchase = useProductPurchase(product)
 
@@ -38,18 +43,33 @@ export function useProductDetail() {
   const loadProduct = async () => {
     const slug = route.params.slug
     if (typeof slug !== 'string') return
+    const version = ++loadVersion
     loading.value = true
     error.value = false
     try {
       const res = await productAPI.detail(slug)
-      product.value = res.data || null
+      if (version !== loadVersion) return
+      const next = res.data
+      // Direct product links include the category, but a child needs its parent's template.
+      if (next && (!next.category || next.category.parent_id) && !categories.value.has(next.category?.parent_id || next.category_id || 0)) {
+        try {
+          const catalog = await categoryAPI.list()
+          if (version !== loadVersion) return
+          categories.value = createCategoryMap(catalog.data)
+        } catch {
+          // Embedded category IDs still resolve explicit settings when the directory is unavailable.
+        }
+      }
+      if (version !== loadVersion) return
+      product.value = next || null
       currentImage.value = images.value[0] || ''
       purchase.reset()
     } catch {
+      if (version !== loadVersion) return
       product.value = null
       error.value = true
     } finally {
-      loading.value = false
+      if (version === loadVersion) loading.value = false
     }
   }
 
@@ -74,6 +94,7 @@ export function useProductDetail() {
     error,
     product,
     currentImage,
+    showImage,
     images,
     title,
     description,

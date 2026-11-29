@@ -25,7 +25,7 @@ export default defineComponent({
     const route = useRoute()
     const { getLocalizedText } = useLocalized()
     const appStore = useAppStore()
-    const l = useProductList({ templates: () => appStore.config?.category_list_templates, pageSize: PAGE_SIZE, homeRouteName: 'products' })
+    const l = useProductList({ config: () => appStore.config, pageSize: PAGE_SIZE, homeRouteName: 'products' })
     const quickBuy = useQuickBuy()
     const categoryTitle = () => {
       const cat = l.selectedCategory.value ? l.categoryMap.value.get(l.selectedCategory.value) : undefined
@@ -76,13 +76,13 @@ export default defineComponent({
               </div>
             ) : (
               l.loading.value ? <ProductGrid loading cols="narrow" skeletonCount={6} /> :
-                <CatalogResults narrow products={l.products.value} templateFor={l.templateFor}
+                <CatalogResults narrow products={l.products.value} showImage={l.showListImage} templateFor={l.templateFor}
                   onOpen={slug => void router.push({ name: 'product-detail', params: { slug } })} onQuickBuy={quickBuy.show} />
             )}
             <Pagination page={l.currentPage.value} totalPages={l.totalPages.value} onChange={l.changePage} />
           </main>
         </div>
-        <ProductQuickBuy product={quickBuy.product.value} open={quickBuy.open.value} onClose={quickBuy.close} />
+        <ProductQuickBuy showImage={l.showDetailImage(quickBuy.product.value)} product={quickBuy.product.value} open={quickBuy.open.value} onClose={quickBuy.close} />
       </div>
     )
   },

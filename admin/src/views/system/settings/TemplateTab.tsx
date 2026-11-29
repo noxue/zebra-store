@@ -110,20 +110,39 @@ export default defineComponent({
               ]}
             />
           </Card>
-          <Card title={t('admin.settings.template.categoryLists')}>
+          <Card title={t('admin.settings.template.categoryLists')} description={t('admin.settings.template.imageDefaults')}>
             {failed.value && <button type="button" class="text-primary" onClick={loadCategories}>{t('admin.settings.template.reloadCategories')}</button>}
-            <div class="grid gap-3 sm:grid-cols-2">
-              {categories.value.map(category => <label key={category.id} class="flex items-center justify-between gap-3 rounded-zs border border-line p-3">
-                <span>{getLocalizedText(category.name)}</span>
-                <select class="rounded-zs-sm bg-surface-strong p-2 text-fg" value={f.category_list_templates[category.id] ?? ''}
-                  onChange={(event: Event) => {
-                    const value = (event.target as HTMLSelectElement).value
-                    if (value) f.category_list_templates[category.id] = value
-                    else delete f.category_list_templates[category.id]
-                  }}>
-                  {['auto', 'standard', 'ip', 'sms'].map(key => <option value={key === 'auto' ? '' : key}>{t(`admin.settings.template.list_${key}`)}</option>)}
-                </select>
-              </label>)}
+            <div class="divide-y divide-line">
+              {categories.value.map(category => <fieldset key={category.id} class="grid gap-2 py-3 sm:grid-cols-3">
+                <legend class="float-left col-span-full mb-1 font-semibold text-fg">{getLocalizedText(category.name)}</legend>
+                <label class="flex flex-col gap-1 text-xs text-muted">
+                  {t('admin.settings.template.listTemplate')}
+                  <select class="rounded-zs-sm border border-line bg-surface-strong p-2 text-sm text-fg" value={f.category_list_templates[category.id] ?? ''}
+                    onChange={(event: Event) => {
+                      const value = (event.target as HTMLSelectElement).value
+                      if (value) f.category_list_templates[category.id] = value
+                      else delete f.category_list_templates[category.id]
+                    }}>
+                    {['auto', 'standard', 'ip', 'sms'].map(key => <option key={key} value={key === 'auto' ? '' : key}>{t(`admin.settings.template.list_${key}`)}</option>)}
+                  </select>
+                </label>
+                {(['list', 'detail'] as const).map(surface => {
+                  const setting = f.category_product_images[category.id]?.[surface]
+                  return <label key={surface} class="flex flex-col gap-1 text-xs text-muted">
+                    {t(`admin.settings.template.image_${surface}`)}
+                    <select class="rounded-zs-sm border border-line bg-surface-strong p-2 text-sm text-fg"
+                      value={setting === undefined ? 'auto' : setting ? 'show' : 'hide'}
+                      onChange={(event: Event) => {
+                        const value = (event.target as HTMLSelectElement).value
+                        const images = f.category_product_images[category.id] ??= {}
+                        if (value === 'auto') delete images[surface]
+                        else images[surface] = value === 'show'
+                      }}>
+                      {['auto', 'show', 'hide'].map(key => <option key={key} value={key}>{t(`admin.settings.template.image_${key}`)}</option>)}
+                    </select>
+                  </label>
+                })}
+              </fieldset>)}
             </div>
           </Card>
           <Card title={t('admin.settings.template.visibilityTitle')} description={t('admin.settings.template.visibilitySubtitle')}>

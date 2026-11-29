@@ -7,6 +7,7 @@ import { activeSkus, hasPromotionPrice, isProductSoldOut, productDisplayPrice } 
 import { amountToCents, centsToAmount } from '@/utils/money'
 import { useLocalized } from '@/composables/useLocalized'
 import { useProductLabels } from '@/composables/useProductLabels'
+import { SmartImage } from '@/components/ui'
 import { ProductGrid } from './ProductGrid'
 import { ProductListItem } from './ProductListItem'
 import './catalogResults.css'
@@ -15,6 +16,7 @@ import './catalogResults.css'
 export const CatalogResults = defineComponent({
   props: {
     products: { type: Array as PropType<Product[]>, required: true },
+    showImage: { type: Function as PropType<(product: Product) => boolean>, required: true },
     templateFor: { type: Function as PropType<(id: number | null, fallback?: Category | null) => CatalogTemplate>, required: true },
     rows: Boolean,
     narrow: Boolean,
@@ -42,8 +44,8 @@ export const CatalogResults = defineComponent({
     return () => groups.value.map(({ type, items }) => {
       const key = items[0]!.id
       if (type === 'standard') return props.rows
-        ? <div key={key} class="space-y-2">{items.map((p, index) => <ProductListItem key={p.id} product={p} index={index} onClick={slug => emit('open', slug)} onQuickBuy={p => emit('quickBuy', p)} />)}</div>
-        : <ProductGrid key={key} products={items} cols={props.narrow ? 'narrow' : undefined} onOpen={slug => emit('open', slug)} onQuickBuy={p => emit('quickBuy', p)} />
+        ? <div key={key} class="space-y-2">{items.map((p, index) => <ProductListItem showImage={props.showImage(p)} key={p.id} product={p} index={index} onClick={slug => emit('open', slug)} onQuickBuy={p => emit('quickBuy', p)} />)}</div>
+        : <ProductGrid showImage={props.showImage} key={key} products={items} cols={props.narrow ? 'narrow' : undefined} onOpen={slug => emit('open', slug)} onQuickBuy={p => emit('quickBuy', p)} />
       return <div key={key} class={['zs-catalog', 'zs-catalog-' + type]} data-list-template={type}>
         <div class="zs-catalog-head" aria-hidden="true">
           <span>{t('catalogBrowse.' + (type === 'ip' ? 'locationLine' : 'smsProject'))}</span>
@@ -65,8 +67,9 @@ export const CatalogResults = defineComponent({
           const purpose = type === 'ip' ? specs(p, '当前用途') : ''
           const soldOut = isProductSoldOut(p)
           return <div key={p.id} class="zs-catalog-row">
-            <RouterLink class="zs-catalog-name text-fg hover:text-primary-text hover:underline" to={detail(p)} aria-label={title}>
-              {name}{network && <small class="zs-catalog-network text-muted">{network}</small>}
+            <RouterLink class="zs-catalog-name flex min-w-0 items-center gap-2 text-fg hover:text-primary-text hover:underline" to={detail(p)} aria-label={title}>
+              {props.showImage(p) && <span class="size-9 shrink-0 overflow-hidden rounded-zs-sm"><SmartImage src={p.images?.[0]} alt="" /></span>}
+              <span>{name}{network && <small class="zs-catalog-network text-muted">{network}</small>}</span>
             </RouterLink>
             <span class="zs-catalog-term text-muted">{term || '—'}</span>
             {type === 'ip' && <span class="zs-catalog-purpose text-muted">{purpose || '—'}</span>}

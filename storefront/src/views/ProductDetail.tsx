@@ -56,8 +56,7 @@ export default defineComponent({
     })
 
     const skeleton = () => (
-      <div class="grid gap-8 lg:grid-cols-2">
-        <div class="zs-skeleton aspect-[4/3] rounded-zs-lg" />
+      <div class="zs-card p-5 sm:p-8">
         <div class="space-y-4">
           <div class="zs-skeleton h-4 w-32" />
           <div class="zs-skeleton h-10 w-3/4" />
@@ -88,8 +87,8 @@ export default defineComponent({
         <div class="zs-page space-y-8 py-6">
           <Breadcrumb items={pd.breadcrumbs.value} />
           <Card padding="none" class="overflow-hidden">
-            <div class="grid lg:grid-cols-2">
-              <div class="zs-soft-bg p-5 sm:p-8">
+            <div class={pd.showImage.value ? 'grid lg:grid-cols-2' : 'block'}>
+              {pd.showImage.value && <div class="zs-soft-bg p-5 sm:p-8" data-product-gallery="">
                 <ProductImageGallery
                   images={pd.images.value}
                   current={pd.currentImage.value}
@@ -102,8 +101,8 @@ export default defineComponent({
                   <ShieldCheck class="size-4 shrink-0 text-success-text" />
                   {t('productDetail.deliveryReassurance')}
                 </div>
-              </div>
-              <div class="space-y-6 p-5 sm:p-8">
+              </div>}
+              <div class="min-w-0 space-y-6 p-5 sm:p-8">
                 <div class="space-y-3">
                   {pd.categoryName.value && (
                     <div class="text-xs font-bold tracking-wider text-secondary-text">

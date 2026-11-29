@@ -8,6 +8,7 @@ export const ProductGrid = defineComponent({
   name: 'ProductGrid',
   props: {
     products: { type: Array as PropType<Product[]>, default: () => [] },
+    showImage: Function as PropType<(product: Product) => boolean>,
     loading: Boolean,
     skeletonCount: { type: Number, default: 8 },
     cols: { type: String as PropType<'wide' | 'narrow'>, default: 'wide' },
@@ -35,7 +36,7 @@ export const ProductGrid = defineComponent({
       return (
         <div class={grid}>
           {props.products.map((p, i) => (
-            <ProductCard key={p.id} product={p} index={i} onClick={(slug: string) => emit('open', slug)} onQuickBuy={(x: Product) => emit('quickBuy', x)} />
+            <ProductCard showImage={props.showImage?.(p) ?? true} key={p.id} product={p} index={i} onClick={(slug: string) => emit('open', slug)} onQuickBuy={(x: Product) => emit('quickBuy', x)} />
           ))}
         </div>
       )

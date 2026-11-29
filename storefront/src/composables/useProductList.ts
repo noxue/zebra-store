@@ -2,9 +2,9 @@ import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } fro
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { categoryAPI, productAPI } from '@/api/catalog'
-import type { Category, Product, ProductListParams } from '@/api/types'
+import type { Category, Product, ProductListParams, SiteConfig } from '@/api/types'
 import { buildCategoryGroups, createCategoryMap, normalizeCategoryParentId, type PublicCategory } from '@/utils/category'
-import { catalogTemplate, templateDimensions } from '@/utils/catalogTemplates'
+import { catalogTemplate, productImageVisible, templateDimensions } from '@/utils/catalogTemplates'
 import { debounce } from '@/utils/debounce'
 import { CatalogResponseError, catalogReadError, type CatalogReadError } from '@/utils/catalogReadError'
 import { parseFacetQuery, withoutFacetQuery } from '@/utils/catalogFacets'
@@ -12,7 +12,7 @@ import { useCatalogFacets } from './useCatalogFacets'
 import { useLocalized } from './useLocalized'
 
 export interface UseProductListOptions {
-  templates?: () => Record<string, string> | undefined
+  config?: () => SiteConfig | null
   pageSize?: number
   homeRouteName?: string
   categoryRouteName?: string
@@ -34,7 +34,9 @@ export function useProductList(options: UseProductListOptions = {}) {
   const selectedCategory = ref<number | null>(null)
   const searchQuery = ref('')
   const categoryMap = computed(() => createCategoryMap(categories.value as PublicCategory[]))
-  const templateFor = (id: number | null, fallback?: Category | null) => catalogTemplate(categoryMap.value.get(id ?? 0) ?? fallback ?? undefined, categoryMap.value, options.templates?.())
+  const templateFor = (id: number | null, fallback?: Category | null) => catalogTemplate(categoryMap.value.get(id ?? 0) ?? fallback ?? undefined, categoryMap.value, options.config?.()?.category_list_templates)
+  const showListImage = (product: Product) => productImageVisible(product, 'list', categoryMap.value, options.config?.())
+  const showDetailImage = (product: Product | null) => productImageVisible(product, 'detail', categoryMap.value, options.config?.())
   const template = computed(() => templateFor(selectedCategory.value))
   const dimensions = computed(() => templateDimensions[template.value])
   const facets = useCatalogFacets(selectedCategory, searchQuery, dimensions)
@@ -268,6 +270,8 @@ export function useProductList(options: UseProductListOptions = {}) {
     ready,
     template,
     templateFor,
+    showListImage,
+    showDetailImage,
     error,
     categoryError,
     routeQueryError,
