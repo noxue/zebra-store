@@ -738,6 +738,18 @@ export default defineComponent({
             )}
           </Section>
 
+          {!!o.refund_failures?.length && <Section title={t('admin.orders.refundFailures.title')}>
+            <ul class="divide-y divide-line">
+              {o.refund_failures.map(failure => <li key={failure.id} class="space-y-1 py-2" data-testid="refund-failure">
+                <div class="flex flex-wrap items-center gap-x-3 text-sm">
+                  <span class="font-medium">{formatMoney(failure.amount, cur)}</span>
+                  <time datetime={failure.created_at} class="text-muted">{formatDate(failure.created_at)}</time>
+                </div>
+                <div class="break-words text-sm text-danger-text">{failure.message || t('admin.orders.refundFailures.' + failure.stage)}</div>
+                {failure.code && <div class="text-xs text-muted">{t('admin.orders.refundFailures.code', { code: failure.code })}</div>}
+              </li>)}
+            </ul>
+          </Section>}
           {renderRefundCard(o)}
         </div>
       )

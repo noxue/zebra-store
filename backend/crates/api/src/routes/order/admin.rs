@@ -105,10 +105,18 @@ async fn detail(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<
                 .unwrap_or("none")
                 .into(),
         );
+        let attempts = svc.refund_attempts(detail_order_id).await?;
         object.insert(
             "refund_attempt".into(),
-            serde_json::to_value(svc.latest_refund_attempt(detail_order_id).await?)
-                .map_err(Error::from)?,
+            serde_json::to_value(attempts.first()).map_err(Error::from)?,
+        );
+        let failures: Vec<_> = attempts
+            .iter()
+            .filter_map(zs_app::order::refund::failure::AdminRefundFailure::from_attempt)
+            .collect();
+        object.insert(
+            "refund_failures".into(),
+            serde_json::to_value(failures).map_err(Error::from)?,
         );
     }
     ok(value)

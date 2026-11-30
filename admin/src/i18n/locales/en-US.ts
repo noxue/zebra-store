@@ -1042,6 +1042,13 @@ const messages = {
       refundSubmit: 'Confirm Refund',
       refunding: 'Refunding...',
       refundSuccess: 'Refund completed and returned to wallet',
+      refundFailures: {
+        title: 'Failed refund attempts',
+        card_check: 'Card validation failed before the refund reached the payment provider.',
+        channel: 'The payment provider supplied no failure reason.',
+        internal: 'No failure reason was recorded.',
+        code: 'Provider error code {code}',
+      },
       refundFailed: 'Refund failed',
       refundInvalidAmount: 'Please enter a valid refund amount',
       refundExceeded: 'Refund amount cannot exceed refundable amount',

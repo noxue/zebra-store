@@ -1041,6 +1041,13 @@ const messages = {
       refundSubmit: '確認退款',
       refunding: '退款中...',
       refundSuccess: '退款成功並已退回用戶餘額',
+      refundFailures: {
+        title: '退款失敗紀錄',
+        card_check: '卡密退款驗證未通過，這次申請尚未提交至支付管道。',
+        channel: '支付管道未提供具體失敗原因。',
+        internal: '未收到具體失敗原因。',
+        code: '管道錯誤碼 {code}',
+      },
       refundFailed: '退款失敗',
       refundInvalidAmount: '請輸入正確的退款金額',
       refundExceeded: '退款金額不可超過可退款金額',

@@ -716,10 +716,16 @@ async fn huifu_pending_original_refund_is_queried_and_applied_once() {
         created_at: Set(paid_at),
         updated_at: Set(paid_at),
         ..Default::default()
-    }
-    .insert(&app.db)
-    .await
-    .unwrap();
+    };
+    let mut bank_failure = failed.clone();
+    bank_failure.refund_no = Set("BANK-FAILURE".into());
+    bank_failure.provider_ref = Set("20261014:BANK-FAILURE".into());
+    bank_failure.error = Set(String::new());
+    bank_failure.payload = Set(Some(
+        json!({"trans_stat":"F","resp_code":"00000000","resp_desc":"查询成功","bank_code":"203","bank_message":"12345678901234567890可用余额不足","bank_seq_id":"private-fixture-id"}),
+    ));
+    let bank_failure = bank_failure.insert(&app.db).await.unwrap();
+    let failed = failed.insert(&app.db).await.unwrap();
     let failed_detail = app
         .call(
             "GET",
@@ -733,6 +739,9 @@ async fn huifu_pending_original_refund_is_queried_and_applied_once() {
         .await;
     assert_eq!(failed_detail["data"]["refund_mode"], "contact_support");
     assert_eq!(failed_detail["data"]["refund_state"], "needs_review");
+    assert!(failed_detail["data"].get("refund_failures").is_none());
+    assert!(!failed_detail.to_string().contains("可用余额不足"));
+
     let buyer_retry = app
         .call(
             "POST",
@@ -790,6 +799,18 @@ async fn huifu_pending_original_refund_is_queried_and_applied_once() {
         .await;
     assert_eq!(first["status_code"], 0, "{first}");
     assert_eq!(first["data"]["status"], "pending");
+    let admin_detail = app
+        .admin_call("GET", &format!("/api/v1/admin/orders/{order_id}"), None)
+        .await;
+    let failures = admin_detail["data"]["refund_failures"].as_array().unwrap();
+    assert_eq!(admin_detail["data"]["refund_attempt"]["status"], "pending");
+    assert_eq!(failures.len(), 2);
+    assert_eq!(failures[0]["stage"], "card_check");
+    assert_eq!(failures[1]["id"], bank_failure.id);
+    assert_eq!(failures[1]["message"], "可用余额不足");
+    assert_eq!(failures[1]["code"], "203");
+    assert!(!failures[1].to_string().contains("private-fixture-id"));
+
     let guest_path = format!(
         "/api/v1/guest/orders/{}/refund",
         created["data"]["order_no"].as_str().unwrap()
@@ -807,6 +828,7 @@ async fn huifu_pending_original_refund_is_queried_and_applied_once() {
     let attempt_id = gateway_refund_attempts::Entity::find()
         .filter(gateway_refund_attempts::Column::OrderId.eq(order_id))
         .filter(gateway_refund_attempts::Column::Id.ne(canceled.id))
+        .filter(gateway_refund_attempts::Column::Id.ne(bank_failure.id))
         .one(&app.db)
         .await
         .unwrap()

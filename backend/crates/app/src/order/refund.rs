@@ -22,6 +22,7 @@ use zs_domain::{Error, Id, Result};
 use zs_shared::page::{Page, PageRequest};
 
 use super::OrderService;
+pub mod failure;
 mod wallet;
 
 /// Refund row of the admin lists (`AdminOrderRefundItem`).
@@ -54,17 +55,15 @@ pub struct OriginalRefundResult {
 const REFUND_SUBMISSION_GRACE_SECONDS: i64 = 30;
 
 impl OrderService {
+    pub async fn refund_attempts(&self, order_id: Id) -> Result<Vec<GatewayRefundAttempt>> {
+        self.deps.store.gateway_refund_attempts(order_id).await
+    }
+
     pub async fn latest_refund_attempt(
         &self,
         order_id: Id,
     ) -> Result<Option<GatewayRefundAttempt>> {
-        Ok(self
-            .deps
-            .store
-            .gateway_refund_attempts(order_id)
-            .await?
-            .into_iter()
-            .next())
+        Ok(self.refund_attempts(order_id).await?.into_iter().next())
     }
     pub async fn public_refund_state(&self, order_id: Id) -> Result<&'static str> {
         let attempt = self

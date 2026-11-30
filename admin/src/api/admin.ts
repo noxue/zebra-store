@@ -241,7 +241,7 @@ export const adminAPI = {
 
   // ---- orders / payments ----
   getOrders: (params?: QueryParams) => api.get<AdminOrder[]>('/admin/orders', { params }),
-  getOrder: (id: Id) => api.get<AdminOrder>(`/admin/orders/${id}`),
+  getOrder: (id: Id, options?: { silent: boolean }) => api.get<AdminOrder>(`/admin/orders/${id}`, options),
   updateOrderStatus: (id: Id, data: { status: string }) => api.patch<AdminOrder>(`/admin/orders/${id}`, data),
   createFulfillment: (data: JsonObject) => api.post<AdminFulfillment>('/admin/fulfillments', data),
   downloadFulfillment: (orderId: Id) => api.getBlob(`/admin/orders/${orderId}/fulfillment/download`),
@@ -250,7 +250,7 @@ export const adminAPI = {
   prepareManualRefundOrder: (id: Id, data: AdminManualRefundPayload) => api.post<{ attempt: { id: number; status: string } }>(`/admin/orders/${id}/manual-refund/prepare`, data),
   confirmManualRefundOrder: (id: Id, data: { attempt_id: number; transfer_ref: string }) => api.post<JsonObject>(`/admin/orders/${id}/manual-refund/confirm`, data),
   cancelManualRefundOrder: (id: Id, data: { attempt_id: number }) => api.post<{ attempt: { status: string } }>(`/admin/orders/${id}/manual-refund/cancel`, data),
-  originalRefundOrder: (id: Id, data: AdminOriginalRefundPayload) => api.post<AdminOriginalRefundResponse>(`/admin/orders/${id}/original-refund`, data),
+  originalRefundOrder: (id: Id, data: AdminOriginalRefundPayload) => api.post<AdminOriginalRefundResponse>(`/admin/orders/${id}/original-refund`, data, { silent: true }),
   getOrderRefunds: (params?: QueryParams) => api.get<AdminOrderRefund[]>('/admin/order-refunds', { params }),
   getOrderRefund: (id: Id) => api.get<AdminOrderRefund>(`/admin/order-refunds/${id}`),
   updateOrderRefundPaymentFee: (id: Id, data: AdminUpdateRefundPaymentFeePayload) =>

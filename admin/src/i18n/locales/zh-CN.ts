@@ -1041,6 +1041,13 @@ const messages = {
       refundSubmit: '确认退款',
       refunding: '退款中...',
       refundSuccess: '退款成功并已退回用户余额',
+      refundFailures: {
+        title: '退款失败记录',
+        card_check: '卡密退款校验未通过，这次申请尚未提交到支付渠道。',
+        channel: '支付渠道未提供具体失败原因。',
+        internal: '未收到具体失败原因。',
+        code: '渠道错误码 {code}',
+      },
       refundFailed: '退款失败',
       refundInvalidAmount: '请输入正确的退款金额',
       refundExceeded: '退款金额不能超过可退款金额',

@@ -32,6 +32,26 @@ describe('RFD-ADMIN-01 administrator original-route refund', () => {
     expect(d.original.forceRefund).toBe(false)
     expect(d.original.restockCards).toBe(false)
   })
+  it('reads the recorded refund after a gateway error until the channel reports its reason', async () => {
+    vi.useFakeTimers()
+    try {
+      const attempt = { id: 35, status: 'pending', amount: '52.98', remark: '', payment_fee_refunded: false }
+      const pending = { ...sample, refund_attempt: attempt, refund_state: 'processing' as const }
+      const failure = { id: 35, amount: '52.98', created_at: '2026-11-30T05:48:52Z', stage: 'channel' as const, message: '可用余额不足', code: '203' }
+      vi.mocked(adminAPI.originalRefundOrder).mockRejectedValue(new Error('支付网关响应异常'))
+      vi.mocked(adminAPI.getOrder).mockResolvedValueOnce(envelope(pending)).mockResolvedValueOnce(envelope({
+        ...pending, refund_state: 'needs_review', refund_attempt: { ...attempt, status: 'failed' }, refund_failures: [failure],
+      }))
+      const d = page(); d.original.forceRefund = true; d.original.amount = '52.98'
+      await d.submitOriginal()
+      expect(d.original.error).toBe('')
+      expect(d.order.value?.refund_state).toBe('processing')
+      await vi.advanceTimersByTimeAsync(30000)
+      expect(d.order.value?.refund_failures).toEqual([failure])
+      expect(adminAPI.originalRefundOrder).toHaveBeenCalledTimes(1)
+      expect(adminAPI.getOrder).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers() }
+  })
   it('requires confirmation and sends explicit approval with optional inventory return', async () => {
     const d = page(); d.original.amount = '125'; d.original.forceRefund = true; d.original.restockCards = true
     await d.submitOriginal()

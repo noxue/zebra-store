@@ -1,4 +1,4 @@
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { AdminOrder, AdminProcurementOrder } from '@/api/types'
@@ -57,6 +57,34 @@ export function useOrderDetail(opts: { maxRefundDays: () => number; onChanged: (
       if (current === seq) loading.value = false
     }
   }
+
+  // Only read the order while the gateway reconciles the already submitted attempt.
+  const pendingOrderId = () => {
+    const o = order.value
+    return o && ['preparing', 'pending'].includes(o.refund_attempt?.status ?? '') ? o.id : null
+  }
+  watch(pendingOrderId, (id, _oldId, onCleanup) => {
+    if (!id) return
+    const orderId = id
+    let active = true
+    let timer = window.setTimeout(refresh, 10000)
+    async function refresh() {
+      try {
+        const result = await adminAPI.getOrder(orderId, { silent: true })
+        if (!active || pendingOrderId() !== id) return
+        order.value = result.data
+        if (!pendingOrderId()) {
+          original.success = ''
+          opts.onChanged()
+        }
+      } catch {
+        // A later read can recover from a temporary network failure.
+      } finally {
+        if (active && pendingOrderId() === id) timer = window.setTimeout(refresh, 10000)
+      }
+    }
+    onCleanup(() => { active = false; window.clearTimeout(timer) })
+  })
 
   const open = (seed: AdminOrder | null) => {
     resetForms()
@@ -215,6 +243,7 @@ export function useOrderDetail(opts: { maxRefundDays: () => number; onChanged: (
       description: t(original.restockCards ? 'admin.orders.forceRefundConfirmRestock' : 'admin.orders.forceRefundConfirm'),
       variant: 'destructive',
     })) return
+    const requestSeq = seq
     original.submitting = true
     try {
       const response = await adminAPI.originalRefundOrder(o.id, {
@@ -224,14 +253,32 @@ export function useOrderDetail(opts: { maxRefundDays: () => number; onChanged: (
         force_refund: original.forceRefund,
         restock_cards: original.forceRefund && original.restockCards,
       })
+      if (requestSeq !== seq) return
       await fetchDetail(o.id, true)
-      if (response.data?.attempt?.status === 'failed') original.error = t('admin.orders.refundFailed')
+      if (response.data?.attempt?.status === 'failed') {
+        if (!order.value?.refund_failures?.some(row => row.id === response.data.attempt.id)) original.error = t('admin.orders.refundFailed')
+      }
       else original.success = response.data?.attempt?.status === 'succeeded'
         ? t('admin.orders.originalRefundSuccess')
         : t('admin.orders.originalRefundPending')
       opts.onChanged()
     } catch (err) {
+      if (requestSeq !== seq) return
       original.error = errorMessage(err, t('admin.orders.refundFailed'))
+      try {
+        const updated = (await adminAPI.getOrder(o.id, { silent: true })).data
+        if (requestSeq !== seq || !updated) return
+        order.value = updated
+        const attempt = updated.refund_attempt
+        if (attempt && attempt.id !== o.refund_attempt?.id &&
+          (pendingOrderId() || attempt.status === 'succeeded' || updated.refund_failures?.some(row => row.id === attempt.id))) {
+          original.error = ''
+          if (attempt.status === 'succeeded') original.success = t('admin.orders.originalRefundSuccess')
+          opts.onChanged()
+        }
+      } catch {
+        // Keep the submission error when the order cannot be read.
+      }
     } finally {
       original.submitting = false
     }

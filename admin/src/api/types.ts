@@ -203,6 +203,7 @@ export interface AdminOrder {
   original_refund_supported?: boolean
   refund_mode?: 'none' | 'automatic' | 'contact_support' | 'processing'
   refund_state?: 'none' | 'checking' | 'processing' | 'awaiting_support' | 'syncing' | 'succeeded' | 'needs_review'
+  refund_failures?: { id: number; amount: Money; created_at: string; stage: 'card_check' | 'channel' | 'internal'; message: string; code: string }[]
   refund_attempt?: { id: number; status: string; amount: Money; remark: string; payment_fee_refunded: boolean } | null
   parent_id?: number
   user_id?: number
