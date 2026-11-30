@@ -123,6 +123,10 @@ export const RenewalLookup = defineComponent({
           proof = secret
           owner = guestAuth
           card.value = password.value = ''
+          if (!locating && matches.value.length === 1) {
+            busy.value = false
+            await findOriginal(matches.value[0]!)
+          }
         }
       } catch (err) {
         if (!request.signal.aborted) feedback.value = err instanceof ApiError && [401, 403, 404].some(code => code === err.statusCode || code === err.httpStatus) ? 'empty' : 'retry'
@@ -158,10 +162,17 @@ export const RenewalLookup = defineComponent({
         if (!request.signal.aborted) targetStatus.value = 'retry'
       } finally { if (current === request) finding.value = false }
     }
+    function planRoute(target: RenewalTarget, p: Product) {
+      const ids = target.eligible_sku_ids
+      const allowed = ids === undefined ? null : activeSkus(p).filter(sku => ids.includes(sku.id)).map(sku => sku.id)
+      if (allowed?.length === 0) return null
+      return { name: 'product-detail', params: { slug: p.slug }, query: allowed ? { renewal_skus: allowed.join(',') } : {} }
+    }
     function useTarget(target: RenewalTarget, p: Product) {
       cancelHandoff?.()
+      const plan = planRoute(target, p)
       if (!portal.value) return
-      const url = new URL(router.resolve({ name: 'product-detail', params: { slug: p.slug } }).href, location.origin).href
+      const url = plan ? new URL(router.resolve(plan).href, location.origin).href : null
       if (orderChallenge && window.opener && !window.opener.closed) {
         window.opener.postMessage({ type: 'zebra.renewal.selection.v1', nonce: orderChallenge, reference: target.reference, product_url: url }, portal.value.origin)
         close(); window.close(); return
@@ -194,15 +205,20 @@ export const RenewalLookup = defineComponent({
         {feedback.value && <p role="status" class="mt-4 text-sm text-fg">{t('serviceRenewal.' + feedback.value)}</p>}
         {matches.value.map(p => <div key={p.id} class="mt-2 grid gap-2 rounded-zs border border-line p-3">
           <strong>{getLocalizedText(p.title)}</strong>
-          {!locatorMode.value && <Button variant="outline" disabled={finding.value} onClick={() => void findOriginal(p)}>{t('serviceRenewal.findTarget')}</Button>}
+          {!locatorMode.value && (targetProduct.value !== p.id || targetStatus.value === 'retry') && <Button variant="outline" disabled={finding.value} onClick={() => void findOriginal(p)}>{t('serviceRenewal.findTarget')}</Button>}
           {targetProduct.value === p.id && <div aria-live="polite" class="grid gap-2">
             <span class="text-sm text-muted">{t('serviceRenewal.' + (finding.value ? 'looking' : targetStatus.value || 'looking'))}</span>
-            {targets.value.map(item => <button type="button" class="grid min-h-11 gap-1 rounded-zs-sm border border-primary/30 bg-primary-soft p-3 text-start" onClick={() => useTarget(item, p)}>
-              <strong>{item.label}</strong><small>{t('serviceRenewal.until', { date: new Date(item.expires_unix * 1000).toLocaleDateString(app.locale) })}</small>
-              <span class="text-sm text-primary-text">{t('serviceRenewal.renewThis')}</span>
-            </button>)}
+            {targets.value.map(item => {
+              const plan = planRoute(item, p)
+              return <div key={item.label} class="grid gap-2 rounded-zs-sm border border-line p-3">
+                <strong>{item.label}</strong><small>{t('serviceRenewal.until', { date: new Date(item.expires_unix * 1000).toLocaleDateString(app.locale) })}</small>
+                {plan ?
+                  <Button variant="soft" to={plan} onClick={close}>{t('serviceRenewal.buyPlan')}</Button>
+                  : <p class="text-sm text-fg">{t('serviceRenewal.noPlan')}</p>}
+                <Button variant="outline" onClick={() => useTarget(item, p)}>{t('serviceRenewal.useCard')}</Button>
+              </div>
+            })}
           </div>}
-          <Button variant="soft" to={{ name: 'product-detail', params: { slug: p.slug } }} onClick={close}>{t('catalogBrowse.choosePlan')}</Button>
         </div>)}
       </Modal>
     </> : null

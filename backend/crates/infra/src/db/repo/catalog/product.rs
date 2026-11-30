@@ -209,6 +209,9 @@ pub(super) fn filter_condition<C: ConnectionTrait>(conn: &C, filter: &ProductFil
         (None, Some(id)) => cond = cond.add(products::Column::CategoryId.eq(id)),
         (None, None) => {}
     }
+    if let Some(ids) = &filter.include_ids {
+        cond = cond.add(products::Column::Id.is_in(ids.clone()));
+    }
     if !filter.exclude_ids.is_empty() {
         cond = cond.add(products::Column::Id.is_not_in(filter.exclude_ids.clone()));
     }
@@ -456,6 +459,37 @@ fn product_model(plan: &ProductSavePlan, at: DateTime<Utc>) -> Result<products::
 
 #[async_trait]
 impl ProductRepo for SeaProductRepo {
+    async fn browse_index(
+        &self,
+        filter: &ProductFilter,
+    ) -> Result<Vec<(Id, Id, zs_domain::catalog::facets::FacetSet)>> {
+        use crate::db::entity::extra::product_catalog_documents as docs;
+        use sea_orm::{JoinType, RelationTrait};
+        let rows = products::Entity::find()
+            .select_only()
+            .columns([products::Column::Id, products::Column::CategoryId])
+            .column(docs::Column::FacetsJson)
+            .join_rev(JoinType::LeftJoin, docs::Relation::Product.def())
+            .filter(filter_condition(&self.db, filter))
+            .order_by_desc(products::Column::SortOrder)
+            .order_by_desc(products::Column::CreatedAt)
+            .order_by_desc(products::Column::Id)
+            .into_tuple::<(Id, Id, Option<serde_json::Value>)>()
+            .all(&self.db)
+            .await
+            .dom()?;
+        rows.into_iter()
+            .map(|(id, category, doc)| {
+                Ok((
+                    id,
+                    category,
+                    doc.map(serde_json::from_value)
+                        .transpose()?
+                        .unwrap_or_default(),
+                ))
+            })
+            .collect()
+    }
     async fn list(&self, filter: &ProductFilter) -> Result<Page<Product>> {
         let query = products::Entity::find().filter(filter_condition(&self.db, filter));
         let total = query.clone().count(&self.db).await.dom()?;

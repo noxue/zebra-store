@@ -217,6 +217,9 @@ pub struct RenewalResult {
 
 #[derive(Serialize, Deserialize)]
 pub struct RenewalTarget {
+    /// Store SKU IDs quoted for this specific service. An empty list means no eligible plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eligible_sku_ids: Option<Vec<Id>>,
     pub label: String,
     pub expires_unix: i64,
     /// Opaque to Store, passed only to the registered customer portal.

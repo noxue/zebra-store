@@ -123,7 +123,7 @@ export interface RenewalQuery {
   targets: boolean
   offset: number
 }
-export interface RenewalTarget { label: string; expires_unix: number; reference: string }
+export interface RenewalTarget { eligible_sku_ids?: number[]; label: string; expires_unix: number; reference: string }
 export interface RenewalResult { product_id: number | null; targets: RenewalTarget[]; next_offset: number | null }
 
 export interface SiteConfig {
@@ -269,6 +269,7 @@ export interface RelatedPost {
 }
 
 export interface Product {
+  purchase_offers?: Product[]
   id: number
   category_id?: number
   slug: string
@@ -328,6 +329,7 @@ export interface CatalogFacetOptionsParams extends CatalogFacetFilters {
 }
 
 export interface ProductListParams extends CatalogFacetFilters {
+  group_city?: boolean
   page?: number
   page_size?: number
   category_id?: number

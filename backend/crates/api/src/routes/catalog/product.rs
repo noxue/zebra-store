@@ -47,6 +47,8 @@ pub(super) fn admin() -> Routes {
 
 #[derive(Debug, Default, Deserialize)]
 struct PublicListQuery {
+    #[serde(default)]
+    group_city: bool,
     #[serde(flatten)]
     page: PageQuery,
     #[serde(default)]
@@ -63,6 +65,21 @@ async fn public_products(
     Query(q): Query<PublicListQuery>,
 ) -> ApiResult<Paged<PublicProduct>> {
     let req = q.page.request();
+    if q.group_city {
+        let page = s
+            .svc
+            .catalog
+            .product
+            .grouped_catalog(
+                &tenant,
+                &q.category_id,
+                &q.search,
+                req,
+                &q.facets.filters()?,
+            )
+            .await?;
+        return Ok(Paged(page.items, Pagination::new(req, page.total)));
+    }
     let page = s
         .svc
         .catalog
@@ -90,12 +107,28 @@ async fn public_product_by_id(
         .await?)
 }
 
+#[derive(Debug, Default, Deserialize)]
+struct DisplayQuery {
+    #[serde(default)]
+    group_city: bool,
+}
 async fn public_product(
     State(s): State<AppState>,
     TenantCtx(tenant): TenantCtx,
     Path(slug): Path<String>,
+    Query(view): Query<DisplayQuery>,
 ) -> ApiResult<Data<PublicProduct>> {
-    ok(s.svc.catalog.product.get_public_for(&tenant, &slug).await?)
+    let product = s.svc.catalog.product.get_public_for(&tenant, &slug).await?;
+    if view.group_city {
+        let facets = s.svc.catalog.facets.get(product.id).await?.facets;
+        return ok(s
+            .svc
+            .catalog
+            .product
+            .city_detail(&tenant, product, &facets)
+            .await?);
+    }
+    ok(product)
 }
 
 // ---------------------------------------------------------------- admin reads

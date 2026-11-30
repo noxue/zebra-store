@@ -1,4 +1,6 @@
 import { computed, defineComponent, toRef, watch, type PropType } from 'vue'
+import { useAppStore } from '@/stores/app'
+import { renewalService } from '@/utils/renewalService'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, LogIn, ShoppingCart } from 'lucide-vue-next'
@@ -22,6 +24,7 @@ export const ProductQuickBuy = defineComponent({
   setup(props, { emit }) {
     const { t } = useI18n()
     const router = useRouter()
+    const app = useAppStore()
     const { getLocalizedText } = useLocalized()
     const productRef = toRef(props, 'product')
     const engine = useProductPurchase(productRef)
@@ -57,6 +60,7 @@ export const ProductQuickBuy = defineComponent({
                   </div>
                   <PriceBlock engine={engine} size="md" />
                   <RulePanels engine={engine} />
+                  {p.purchase_offers?.length && renewalService(app.config, p.category_id) ? <Button variant="outline" to={{ name: 'product-detail', params: { slug: p.slug }, query: { renewal: '1' } }} onClick={close}>{t('serviceRenewal.checkBeforeBuying')}</Button> : null}
                   <SkuSelector engine={engine} compact />
                   <div class="flex items-center justify-between gap-3">
                     <span class="text-sm font-bold text-fg">{t('quickBuy.quantity')}</span>

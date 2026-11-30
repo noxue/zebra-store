@@ -1,5 +1,7 @@
 //! Product use cases: admin queries and writes, batch operations, public catalog.
 
+#[path = "product_groups.rs"]
+mod groups;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -130,6 +132,7 @@ impl ProductService {
             low_stock_threshold: self.low_stock_threshold().await,
             only_active: false,
             is_active: q.is_active,
+            include_ids: None,
             exclude_ids: Vec::new(),
             facets: FacetFilters::default(),
         };

@@ -17,7 +17,7 @@ export function deliveredItems(order: Order): { no: string; id: number }[] {
   return (order.items ?? []).flatMap(item => item.product_id ? [{ no: order.order_no, id: item.product_id }] : [])
 }
 
-export function openRenewalPortal(portal: URL, reference: string, productUrl: string, failed: () => void) {
+export function openRenewalPortal(portal: URL, reference: string, productUrl: string | null, failed: () => void) {
   const tab = window.open(portal.href, '_blank')
   if (!tab) { failed(); return () => { } }
   const cancel = () => { window.removeEventListener('message', ready); window.clearTimeout(timer) }

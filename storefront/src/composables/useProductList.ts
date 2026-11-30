@@ -100,7 +100,7 @@ export function useProductList(options: UseProductListOptions = {}) {
       return
     }
     try {
-      const params: ProductListParams = { page: currentPage.value, page_size: pageSize.value, ...facets.filters.value }
+      const params: ProductListParams = { group_city: true, page: currentPage.value, page_size: pageSize.value, ...facets.filters.value }
       if (selectedCategory.value) params.category_id = selectedCategory.value
       const keyword = searchQuery.value.trim()
       if (keyword) params.search = keyword

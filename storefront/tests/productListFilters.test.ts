@@ -70,7 +70,7 @@ describe('listing filters and real route synchronization', () => {
     list.selectCategory(22); await tick()
     expect(list.facets.filters.value).toEqual({})
     expect(router.currentRoute.value.path).toBe('/categories/ip')
-    expect(productAPI.list).toHaveBeenLastCalledWith({ page: 1, page_size: 40, category_id: 22 })
+    expect(productAPI.list).toHaveBeenLastCalledWith({ group_city: true, page: 1, page_size: 40, category_id: 22 })
     expect(productAPI.list).toHaveBeenCalledTimes(2)
   })
   it('discards an old product result after the keyword changes', async () => {

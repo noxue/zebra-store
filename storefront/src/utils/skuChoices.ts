@@ -32,7 +32,10 @@ export function buildSkuChoices(skus: ProductSku[], locale: string): SkuChoices 
     if (!Number.isSafeInteger(sku.id) || sku.id <= 0 || ids.has(sku.id) || !record(sku.spec_values)) return null
     ids.add(sku.id)
     const specs = localized(sku.spec_values) ? { '': sku.spec_values } : sku.spec_values
-    const keys = Object.keys(specs).sort()
+    const keys = Object.keys(specs).sort((a, b) => {
+      const priority = (key: string) => key === 'IP类型' ? 0 : key === '线路' ? 1 : key === '周期' ? 2 : 3
+      return priority(a) - priority(b) || (a < b ? -1 : a > b ? 1 : 0)
+    })
     if (!keys.length || keys.length > MAX_DIMENSIONS || keys.some((key) => key !== '' && !key.trim())) return null
     if (dimensions === null) { dimensions = keys; options = keys.map(() => new Map<string, string>()) }
     else if (JSON.stringify(keys) !== JSON.stringify(dimensions)) return null

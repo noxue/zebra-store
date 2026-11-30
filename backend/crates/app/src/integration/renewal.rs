@@ -208,10 +208,14 @@ pub async fn lookup(
     }
     if result.targets.len() > 32
         || result.next_offset.is_some_and(|n| n <= q.offset)
-        || result
-            .targets
-            .iter()
-            .any(|r| r.reference.is_empty() || r.reference.len() > 8192 || r.label.len() > 512)
+        || result.targets.iter().any(|r| {
+            r.reference.is_empty()
+                || r.reference.len() > 8192
+                || r.label.len() > 512
+                || r.eligible_sku_ids
+                    .as_ref()
+                    .is_some_and(|ids| ids.len() > 512 || ids.iter().any(|id| *id <= 0))
+        })
     {
         return Err(Error::invalid());
     }

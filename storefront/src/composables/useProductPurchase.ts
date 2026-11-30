@@ -94,7 +94,7 @@ export const buildCartItem = (product: Product, sku: ProductSku | null, quantity
  * SKU selection, pricing (promotion/member/wholesale), stock limits and the
  * add-to-cart / buy-now actions shared by ProductDetail and ProductQuickBuy.
  */
-export function useProductPurchase(product: Ref<Product | null>) {
+export function useProductPurchase(displayProduct: Ref<Product | null>, renewalSkus?: Readonly<Ref<Set<number> | null>>) {
   const route = useRoute()
   const router = useRouter()
   const { t } = useI18n()
@@ -109,10 +109,17 @@ export function useProductPurchase(product: Ref<Product | null>) {
   const quantity = ref(1)
   const purchaseWarning = ref('')
 
-  const activeSkus = computed<ProductSku[]>(() => (product.value?.skus || []).filter((s) => Boolean(s?.is_active)))
+  const activeSkus = computed<ProductSku[]>(() => (displayProduct.value?.skus || []).filter((s) => Boolean(s?.is_active) && (!renewalSkus?.value || renewalSkus.value.has(s.id))))
   const selectedSku = computed<ProductSku | null>(() =>
     selectedSkuId.value > 0 ? activeSkus.value.find((s) => normalizeSkuId(s.id) === selectedSkuId.value) || null : null,
   )
+
+  const offerFor = (sku?: ProductSku | null) => {
+    const display = displayProduct.value
+    if (!display?.purchase_offers?.length || !sku) return display
+    return display.purchase_offers.find(offer => offer.skus?.some(item => item.id === sku.id)) ?? null
+  }
+  const product = computed(() => offerFor(selectedSku.value))
 
   const memberPrice = (basePrice: string | null | undefined): string | null => {
     if (!selectedSku.value || basePrice === null || basePrice === undefined) return null
@@ -213,9 +220,9 @@ export function useProductPurchase(product: Ref<Product | null>) {
         return t('productDetail.skuStockInStock')
     }
   }
-  const skuStockText = (sku: ProductSku) => formatStockDisplay(resolveSkuStockDisplay(product.value, sku))
+  const skuStockText = (sku: ProductSku) => formatStockDisplay(resolveSkuStockDisplay(offerFor(sku), sku))
   const skuStockTone = (sku: ProductSku): BadgeTone => {
-    const d = resolveSkuStockDisplay(product.value, sku)
+    const d = resolveSkuStockDisplay(offerFor(sku), sku)
     if (d.kind === 'unlimited' || d.kind === 'hidden') return 'neutral'
     if (d.kind === 'out') return 'danger'
     if (d.kind === 'low_stock' || (d.kind === 'range' && d.max <= 5)) return 'warning'
@@ -223,7 +230,7 @@ export function useProductPurchase(product: Ref<Product | null>) {
   }
   const skuDisplayText = (sku: ProductSku) =>
     buildSkuDisplayText({ skuCode: sku.sku_code, specValues: sku.spec_values, fallback: t('productDetail.skuFallback'), locale: appStore.locale })
-  const skuPurchasable = (sku: ProductSku) => isSkuPurchasable(product.value, sku)
+  const skuPurchasable = (sku: ProductSku) => isSkuPurchasable(offerFor(sku), sku)
 
   const quantityLimit = computed(() => effectivePurchaseLimit(product.value, selectedSku.value))
   const quantityMin = computed(() => optLimit(product.value?.min_purchase_quantity) ?? 1)

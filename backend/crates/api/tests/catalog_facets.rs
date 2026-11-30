@@ -1040,3 +1040,44 @@ async fn unsupported_documents_are_excluded_and_corrupt_option_identity_fails_ex
     assert_eq!(res["status_code"], 500);
     assert_eq!(repo.get(id).await.unwrap_err().kind(), ErrorKind::Internal);
 }
+
+#[tokio::test]
+async fn city_group_pages_filter_before_merging_and_preserve_orderable_skus() {
+    let (app, original, repo) = fixture().await;
+    let existing = app.get(&format!("/api/v1/admin/products/{original}")).await;
+    let category_id = common::data(&existing)["category_id"].as_i64().unwrap();
+    let other = id_of(&product(&app, category_id, "second-line", json!({})).await);
+    for (id, kind) in [(original, "native"), (other, "broadcast")] {
+        let facets = serde_json::from_value(json!([
+            {"key":"country","value_id":"PH","label":{"zh-CN":"菲律宾"}},
+            {"key":"city","value_id":"MNL","label":{"zh-CN":"马尼拉"}},
+            {"key":"ip_type","value_id":kind,"label":{"zh-CN":kind}},
+            {"key":"line","value_id":"standard","label":{"zh-CN":"普通"}}
+        ]))
+        .unwrap();
+        repo.replace(id, 0, &facets).await.unwrap();
+    }
+    let url =
+        format!("/api/v1/public/products?group_city=true&category_id={category_id}&page_size=1");
+    let page = app.get(&url).await;
+    assert_eq!(page["pagination"]["total"], 1, "{page}");
+    let group = &common::data(&page)[0];
+    assert_eq!(group["title"]["zh-CN"], "菲律宾 · 马尼拉");
+    assert_eq!(group["purchase_offers"].as_array().unwrap().len(), 2);
+    let filtered = app.get(&format!("{url}&facet_ip_type=broadcast")).await;
+    assert_eq!(
+        common::data(&filtered)[0]["purchase_offers"][0]["id"],
+        other
+    );
+    let alias = app
+        .get("/api/v1/public/products/second-line?group_city=true")
+        .await;
+    assert_eq!(common::data(&alias)["id"], original);
+    assert_eq!(
+        common::data(&alias)["purchase_offers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}

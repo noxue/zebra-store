@@ -173,6 +173,9 @@ pub struct PublicSku {
 /// Public product (list and detail).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PublicProduct {
+    /// Original purchasable offers behind a grouped catalog detail.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub purchase_offers: Vec<PublicProduct>,
     pub id: Id,
     pub category_id: Id,
     pub slug: String,
@@ -496,6 +499,7 @@ pub fn decorate_public_product(mut product: Product, deco: &Decoration<'_>) -> P
             None => (None, String::new(), String::new(), None),
         };
     PublicProduct {
+        purchase_offers: Vec::new(),
         id: product.id,
         category_id: product.category_id,
         slug: product.slug,

@@ -26,7 +26,14 @@ export function useProductDetail() {
   const showImage = computed(() => productImageVisible(product.value, 'detail', categories.value, appStore.config))
   let loadVersion = 0
 
-  const purchase = useProductPurchase(product)
+  const renewalSkus = computed(() => {
+    const value = route.query.renewal_skus
+    if (value === undefined) return null
+    const ids = typeof value === 'string' ? value.split(',').filter(id => /^[1-9]\d*$/.test(id)).map(Number) : []
+    return new Set(ids.filter(Number.isSafeInteger))
+  })
+  const purchase = useProductPurchase(product, renewalSkus)
+  watch(renewalSkus, () => purchase.syncSelectedSku(false))
 
   const images = computed(() => (product.value?.images || []).map((img) => getImageUrl(img)).filter(Boolean))
   const title = computed(() => (product.value ? getLocalizedText(product.value.title) : ''))
@@ -47,7 +54,7 @@ export function useProductDetail() {
     loading.value = true
     error.value = false
     try {
-      const res = await productAPI.detail(slug)
+      const res = await productAPI.detail(slug, true)
       if (version !== loadVersion) return
       const next = res.data
       // Direct product links include the category, but a child needs its parent's template.

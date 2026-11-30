@@ -56,7 +56,7 @@ export function useHome() {
   const loadFeatured = async () => {
     featuredLoading.value = true
     try {
-      const res = await productAPI.list({ page: 1, page_size: FEATURED_PAGE_SIZE })
+      const res = await productAPI.list({ group_city: true, page: 1, page_size: FEATURED_PAGE_SIZE })
       featured.value = Array.isArray(res.data) ? res.data : []
     } catch {
       featured.value = []

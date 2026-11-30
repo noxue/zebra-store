@@ -725,6 +725,7 @@ pub struct ProductFilter {
     /// Products never returned (reseller site: products the reseller unlisted,
     /// original `ExcludeProductIDs`).
     pub exclude_ids: Vec<Id>,
+    pub include_ids: Option<Vec<Id>>,
 }
 
 /// Which SKUs to load with a product.
@@ -738,6 +739,11 @@ pub enum SkuScope {
 #[async_trait]
 pub trait ProductRepo: Send + Sync {
     /// Lists products (with category and SKUs, sorted `sort_order DESC, created_at DESC`).
+    /// Ordered lightweight keys used to group a visible catalog before paginating it.
+    async fn browse_index(
+        &self,
+        filter: &ProductFilter,
+    ) -> Result<Vec<(Id, Id, super::facets::FacetSet)>>;
     async fn list(&self, filter: &ProductFilter) -> Result<Page<Product>>;
     async fn get(&self, id: Id, skus: SkuScope) -> Result<Option<Product>>;
     /// Active product in an active category, with active SKUs.
