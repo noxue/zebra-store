@@ -124,7 +124,7 @@ export interface RenewalQuery {
   offset: number
 }
 export interface RenewalTarget { eligible_sku_ids?: number[]; label: string; expires_unix: number; reference: string }
-export interface RenewalResult { product_id: number | null; targets: RenewalTarget[]; next_offset: number | null }
+export interface RenewalResult { eligible_sku_ids?: number[]; product_id: number | null; targets: RenewalTarget[]; next_offset: number | null }
 
 export interface SiteConfig {
   category_catalog_fields?: Record<string, {term?: string; purpose?: string}>

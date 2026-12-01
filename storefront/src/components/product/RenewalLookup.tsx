@@ -37,8 +37,10 @@ export const RenewalLookup = defineComponent({
     }, { immediate: true })
     const open = ref(route.query.renewal === '1'), busy = ref(false), guest = ref(false)
     const orderNo = ref(''), card = ref(''), email = ref(''), password = ref('')
-    const locatorMode = ref(false), locator = ref('')
+    const preferProof = ref(false), locator = ref('')
+    const locatorSkus = ref<number[]>()
     const locatorLabel = computed(() => app.config?.category_renewal_services?.[props.categoryId]?.locator_label?.trim())
+    const locatorMode = computed(() => Boolean(locatorLabel.value) && !preferProof.value)
     const feedback = ref(''), matches = ref<Product[]>([])
     const guestOrder = computed(() => !!orderNo.value.trim() && (!auth.isAuthenticated || guest.value))
     const ready = computed(() => locatorMode.value ? Boolean(locator.value.trim()) : (orderNo.value.trim() || card.value.trim()) && (!guestOrder.value || (email.value.trim() && password.value.trim())))
@@ -62,6 +64,7 @@ export const RenewalLookup = defineComponent({
     onBeforeUnmount(() => window.removeEventListener('message', acceptChallenge))
     function reset() {
       cancelHandoff?.()
+      locatorSkus.value = undefined
       records = []; proof = ''; owner = undefined
       targets.value = []; targetProduct.value = 0; targetStatus.value = ''; finding.value = false
       current?.abort()
@@ -72,7 +75,7 @@ export const RenewalLookup = defineComponent({
     }
     function close() {
       reset()
-      locatorMode.value = false
+      preferProof.value = false
       locator.value = ''
       open.value = false
       orderNo.value = card.value = email.value = password.value = ''
@@ -109,6 +112,8 @@ export const RenewalLookup = defineComponent({
           }
         } else {
           const reply = await renewalAPI.lookup(query)
+          if (request.signal.aborted) return
+          if (locating) locatorSkus.value = reply.data.eligible_sku_ids
           if (reply.data.product_id) accepted.push({ id: reply.data.product_id, no: '' })
         }
         const products = await Promise.all([...new Set(accepted.map(row => row.id))].map(async id => {
@@ -162,15 +167,14 @@ export const RenewalLookup = defineComponent({
         if (!request.signal.aborted) targetStatus.value = 'retry'
       } finally { if (current === request) finding.value = false }
     }
-    function planRoute(target: RenewalTarget, p: Product) {
-      const ids = target.eligible_sku_ids
+    function planRoute(ids: number[] | undefined, p: Product) {
       const allowed = ids === undefined ? null : activeSkus(p).filter(sku => ids.includes(sku.id)).map(sku => sku.id)
       if (allowed?.length === 0) return null
       return { name: 'product-detail', params: { slug: p.slug }, query: allowed ? { renewal_skus: allowed.join(',') } : {} }
     }
     function useTarget(target: RenewalTarget, p: Product) {
       cancelHandoff?.()
-      const plan = planRoute(target, p)
+      const plan = planRoute(target.eligible_sku_ids, p)
       if (!portal.value) return
       const url = plan ? new URL(router.resolve(plan).href, location.origin).href : null
       if (orderChallenge && window.opener && !window.opener.closed) {
@@ -198,18 +202,21 @@ export const RenewalLookup = defineComponent({
           <Button type="submit" disabled={!ready.value || busy.value} loading={busy.value}>{t('serviceRenewal.search')}</Button>
           {locatorLabel.value && <button type="button" class="min-h-11 text-start text-sm text-primary-text" onClick={() => {
             reset()
-            locatorMode.value = !locatorMode.value
+            preferProof.value = !preferProof.value
             orderNo.value = card.value = email.value = password.value = locator.value = ''
           }}>{locatorMode.value ? t('serviceRenewal.useProof') : t('serviceRenewal.useLocator', { label: locatorLabel.value })}</button>}
         </form>
         {feedback.value && <p role="status" class="mt-4 text-sm text-fg">{t('serviceRenewal.' + feedback.value)}</p>}
         {matches.value.map(p => <div key={p.id} class="mt-2 grid gap-2 rounded-zs border border-line p-3">
           <strong>{getLocalizedText(p.title)}</strong>
+          {locatorMode.value && (planRoute(locatorSkus.value, p)
+            ? <Button variant="soft" to={planRoute(locatorSkus.value, p)!} onClick={close}>{t('serviceRenewal.buyPlan')}</Button>
+            : <p>{t('serviceRenewal.noPlan')}</p>)}
           {!locatorMode.value && (targetProduct.value !== p.id || targetStatus.value === 'retry') && <Button variant="outline" disabled={finding.value} onClick={() => void findOriginal(p)}>{t('serviceRenewal.findTarget')}</Button>}
           {targetProduct.value === p.id && <div aria-live="polite" class="grid gap-2">
             <span class="text-sm text-muted">{t('serviceRenewal.' + (finding.value ? 'looking' : targetStatus.value || 'looking'))}</span>
             {targets.value.map(item => {
-              const plan = planRoute(item, p)
+              const plan = planRoute(item.eligible_sku_ids, p)
               return <div key={item.label} class="grid gap-2 rounded-zs-sm border border-line p-3">
                 <strong>{item.label}</strong><small>{t('serviceRenewal.until', { date: new Date(item.expires_unix * 1000).toLocaleDateString(app.locale) })}</small>
                 {plan ?

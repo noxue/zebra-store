@@ -201,7 +201,24 @@ pub async fn lookup(
     }
     // A public locator can only reveal the already-public catalog offer.
     if locator.is_some() {
+        let mut ids = result.eligible_sku_ids;
+        if ids
+            .as_ref()
+            .is_some_and(|v| v.len() > 512 || v.iter().any(|id| *id <= 0))
+        {
+            return Err(Error::invalid());
+        }
+        if let Some(choices) = &mut ids {
+            let product = s.catalog.product.get_public_by_id_for(tenant, id).await?;
+            choices.retain(|id| {
+                product
+                    .skus
+                    .iter()
+                    .any(|sku| sku.id == *id && sku.is_active)
+            });
+        }
         return Ok(RenewalResult {
+            eligible_sku_ids: ids,
             product_id: Some(id),
             ..Default::default()
         });

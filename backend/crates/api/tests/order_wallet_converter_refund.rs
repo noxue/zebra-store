@@ -70,7 +70,7 @@ async fn renewals(
         .and_then(|v| v.parse::<i64>().ok())
     {
         return Json(
-            json!({"product_id":id,"targets":[{"reference":"private-fixture","label":"fixture","expires_unix":2100000000}],"next_offset":2}),
+            json!({"product_id":id,"eligible_sku_ids":[987654321],"targets":[{"reference":"private-fixture","label":"fixture","expires_unix":2100000000}],"next_offset":2}),
         );
     }
     let matched = body["credential"].is_null() || body["credential"] == "fixture-voucher";
@@ -875,7 +875,11 @@ async fn public_locator_only_reveals_visible_products_for_opted_in_categories() 
         let body = app.call("POST", public, Some(q.clone()), &Auth::None).await;
         assert_eq!(
             body["data"],
-            json!({"product_id":enabled.then_some(id),"targets":[],"next_offset":null})
+            if enabled {
+                json!({"product_id":id,"eligible_sku_ids":[],"targets":[],"next_offset":null})
+            } else {
+                json!({"product_id":null,"targets":[],"next_offset":null})
+            }
         );
     }
     for (field, value) in [

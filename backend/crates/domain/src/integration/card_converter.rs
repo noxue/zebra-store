@@ -209,6 +209,9 @@ pub struct RenewalLookup {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct RenewalResult {
+    /// Public catalog choices compatible with the supplied service locator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eligible_sku_ids: Option<Vec<Id>>,
     pub product_id: Option<Id>,
     #[serde(default)]
     pub targets: Vec<RenewalTarget>,
