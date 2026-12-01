@@ -1,6 +1,6 @@
 import { computed, defineComponent, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Clock, Copy, Download, Info, Layers, PackageCheck, ReceiptText, RotateCcw, ShoppingBag, Wallet } from 'lucide-vue-next'
+import { Check, Clock, Copy, Download, Info, KeyRound, Layers, PackageCheck, ReceiptText, RotateCcw, ShoppingBag, Wallet } from 'lucide-vue-next'
 import type { Fulfillment, Order, OrderItem } from '@/api/types'
 import { OrderStatusBadge } from '@/components/common/OrderStatusBadge'
 import { Badge, Button, Card, CardHeader, DataTable, SmartImage, columns } from '@/components/ui'
@@ -136,10 +136,12 @@ export const FulfillmentBlock = defineComponent({
       const h = props.helpers
       const f = props.fulfillment
       const delivered = f.status === 'delivered'
+      const isCardDelivery = f.type === 'auto'
       const copied = h.fulfillmentCopied.value === props.orderNo
       const truncated = h.isFulfillmentTruncated(f)
       const lines = h.fulfillmentDeliveryLines(f)
       const hasPayload = lines.length > 0 || Boolean(f.payload)
+      const copyLabel = isCardDelivery ? 'orderDetail.fulfillmentCopyKeys' : 'orderDetail.fulfillmentCopy'
       const instructions = blocks.value
       const title = t(props.small ? 'orderDetail.childFulfillmentTitle' : 'orderDetail.fulfillmentTitle')
       return (
@@ -161,7 +163,7 @@ export const FulfillmentBlock = defineComponent({
                 {hasPayload && !truncated && (
                   <Button size="sm" variant={copied ? 'soft' : 'primary'} onClick={() => void h.handleCopyFulfillment(props.orderNo, f)}>
                     {copied ? <Check class="size-3.5" /> : <Copy class="size-3.5" />}
-                    {copied ? t('orderDetail.fulfillmentCopied') : t('orderDetail.fulfillmentCopy')}
+                    {copied ? t('orderDetail.fulfillmentCopied') : t(copyLabel)}
                   </Button>
                 )}
                 <Button size="sm" variant="secondary" loading={props.downloading} onClick={() => emit('download', props.orderNo)}>
@@ -174,7 +176,13 @@ export const FulfillmentBlock = defineComponent({
           {(truncated || hasPayload || instructions.length > 0) && (
             <div class="divide-y divide-line border-t border-line">
               {(truncated || hasPayload) && (
-                <div class="bg-surface-strong px-4 py-3">
+                <div class={['bg-surface-strong px-4 py-3', isCardDelivery && 'border-l-4 border-primary/60']}>
+                  {isCardDelivery && (
+                    <h4 class="mb-2 flex items-center gap-2 text-sm font-bold text-primary-text">
+                      <KeyRound class="size-4 shrink-0" aria-hidden="true" />
+                      {t('orderDetail.exportKeys')}
+                    </h4>
+                  )}
                   <div data-delivery-content tabindex={0} class="max-h-[min(22rem,45dvh)] space-y-2 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
                     {truncated && (
                       <>

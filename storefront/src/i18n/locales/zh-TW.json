@@ -1785,6 +1785,7 @@
       "delivered": "已交付"
     },
     "fulfillmentCopy": "複製內容",
+    "fulfillmentCopyKeys": "複製卡密",
     "fulfillmentCopied": "已複製",
     "fulfillmentDownload": "下載卡密資訊",
     "fulfillmentTotalLines": "共 {count} 條交付內容",

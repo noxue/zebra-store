@@ -125,6 +125,24 @@ describe('FE-ORDER-REVEAL-01 delivery visibility', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('labels the card payload and copies the card while keeping manual delivery labels generic', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const manual = order('delivered', { order_no: 'B', fulfillment: { type: 'manual', status: 'delivered', delivery_data: { note: '已开通' } } })
+    const { wrapper } = page(order('completed', { children: [delivered('A'), manual] }))
+    await settle()
+    const cards = wrapper.get('[data-order-delivery="A"]')
+    expect(cards.get('h4').text()).toBe('卡密')
+    expect(cards.get('button').text()).toBe('复制卡密')
+    await cards.get('button').trigger('click')
+    await settle()
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('CARD-123')
+    expect(cards.get('button').text()).toBe('已复制')
+    const manualDelivery = wrapper.get('[data-order-delivery="B"]')
+    expect(manualDelivery.find('h4').exists()).toBe(false)
+    expect(manualDelivery.get('button').text()).toBe('复制内容')
+  })
+
   it('DLV-05 keeps truncated delivery download and copy controls outside the scrolling content', async () => {
     const { wrapper } = page(order('completed', { fulfillment: { type: 'auto', status: 'delivered', payload: 'CARD-1', payload_line_count: 3000, payload_truncated: true } }))
     await settle()

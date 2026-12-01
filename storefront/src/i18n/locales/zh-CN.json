@@ -1738,6 +1738,7 @@
       "delivered": "已交付"
     },
     "fulfillmentCopy": "复制内容",
+    "fulfillmentCopyKeys": "复制卡密",
     "fulfillmentCopied": "已复制",
     "fulfillmentDownload": "下载卡密信息",
     "fulfillmentTotalLines": "共 {count} 条交付内容",

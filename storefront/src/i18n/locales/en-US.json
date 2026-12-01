@@ -1785,6 +1785,7 @@
       "delivered": "Delivered"
     },
     "fulfillmentCopy": "Copy",
+    "fulfillmentCopyKeys": "Copy license keys",
     "fulfillmentCopied": "Copied",
     "fulfillmentDownload": "Download delivery TXT",
     "fulfillmentTotalLines": "{count} items in total",
