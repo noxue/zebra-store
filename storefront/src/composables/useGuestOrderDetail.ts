@@ -3,12 +3,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { guestOrderAPI, type GuestCredentials } from '@/api/order'
 import type { Order } from '@/api/types'
-import { downloadBlob } from '@/utils/format'
-import { hasDeliveredOrder, orderExportText } from '@/utils/exportOrder'
 import { toast } from '@/composables/useToast'
 import { useConfirmDialog } from '@/composables/useConfirmDialog'
 import { clearGuestOrderAuth, loadGuestOrderAuth, saveGuestOrderAuth } from '@/utils/guestOrderAuth'
 import { resolveGuestOrderDetailViewState } from '@/utils/guestOrderDetailState'
+import { useOrderDownloads } from './useOrderDownloads'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
 import { useOrderAutoRefresh } from './useOrderAutoRefresh'
 
@@ -16,15 +15,13 @@ import { useOrderAutoRefresh } from './useOrderAutoRefresh'
 export function useGuestOrderDetail() {
   const route = useRoute()
   const router = useRouter()
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const { confirm } = useConfirmDialog()
   const loading = ref(true)
   const order = ref<Order | null>(null)
   const hasManualPayment = ref(false)
   const authError = ref('')
   const auth = ref<GuestCredentials>({ email: '', order_password: '' })
-  const fulfillmentDownloading = ref(false)
-  const exportDownloading = ref(false)
   const refundSubmitting = ref(false)
   const helpers = useOrderDisplayHelpers(order)
   const orderNo = () => String(route.params.order_no || '').trim()
@@ -122,35 +119,7 @@ export function useGuestOrderDetail() {
     }
   }
 
-  const handleDownloadFulfillment = async (no: string) => {
-    if (fulfillmentDownloading.value) return
-    fulfillmentDownloading.value = true
-    try {
-      const blob = await guestOrderAPI.downloadFulfillment(no, { ...auth.value })
-      downloadBlob(new Blob([blob], { type: 'text/plain; charset=utf-8' }), `fulfillment-${no}.txt`)
-    } catch {
-      // ignore (same as original)
-    } finally {
-      fulfillmentDownloading.value = false
-    }
-  }
-
-  const exportOrder = async () => {
-    if (!order.value || exportDownloading.value || !hasDeliveredOrder(order.value)) return
-    exportDownloading.value = true
-    try {
-      const content = await orderExportText(order.value, String(locale.value), {
-        orderNo: t('orderDetail.exportOrderNo'),
-        keys: t('orderDetail.exportKeys'),
-        instructions: t('orderDetail.exportInstructions'),
-      }, (no) => guestOrderAPI.downloadFulfillment(no, { ...auth.value }))
-      downloadBlob(new Blob([content], { type: 'text/plain; charset=utf-8' }), `order-${order.value.order_no}.txt`)
-    } catch {
-      toast.error(t('orderDetail.exportFailed'))
-    } finally {
-      exportDownloading.value = false
-    }
-  }
+  const { fulfillmentDownloading, handleDownloadFulfillment, exportDownloading, exportOrder } = useOrderDownloads(order, (no) => guestOrderAPI.downloadFulfillment(no, { ...auth.value }))
 
   onMounted(() => {
     if (!orderNo()) {

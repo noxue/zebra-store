@@ -1739,7 +1739,7 @@
     },
     "fulfillmentCopy": "复制内容",
     "fulfillmentCopied": "已复制",
-    "fulfillmentDownload": "下载交付内容",
+    "fulfillmentDownload": "下载卡密信息",
     "fulfillmentTotalLines": "共 {count} 条交付内容",
     "fulfillmentDownloading": "下载中...",
     "fulfillmentTruncatedHint": "当前仅显示前 100 条预览，请下载获取完整交付内容",

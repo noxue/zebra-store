@@ -1786,7 +1786,7 @@
     },
     "fulfillmentCopy": "Copy",
     "fulfillmentCopied": "Copied",
-    "fulfillmentDownload": "Download",
+    "fulfillmentDownload": "Download delivery TXT",
     "fulfillmentTotalLines": "{count} items in total",
     "fulfillmentDownloading": "Downloading...",
     "fulfillmentTruncatedHint": "Showing first 100 items only. Please download for full content.",

@@ -1,11 +1,11 @@
-import { computed, ref, type Ref } from 'vue'
-import DOMPurify from 'dompurify'
+import { computed, onScopeDispose, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Fulfillment, Order, OrderItem } from '@/api/types'
 import { useLocalized } from '@/composables/useLocalized'
 import { toast } from '@/composables/useToast'
 import { useAppStore } from '@/stores/app'
 import { copyText } from '@/utils/clipboard'
+import { deliveryInstructionsHtml } from '@/utils/deliveryInstructions'
 import { formatDateTime } from '@/utils/format'
 import { fulfillmentStatusLabel, fulfillmentTypeLabel } from '@/utils/fulfillment'
 import { getImageUrl } from '@/utils/image'
@@ -20,14 +20,6 @@ import {
 } from '@/utils/orderPayment'
 import { buildSkuDisplayTextFromSnapshot } from '@/utils/sku'
 
-const INSTRUCTION_SANITIZE = {
-  ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u', 's', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'div', 'img', 'hr'],
-  ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'title'],
-  FORBID_ATTR: ['style', 'class', 'id'],
-  ALLOW_DATA_ATTR: false,
-  ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#|\/(?!\/))/i,
-}
-
 export type OrderDisplayHelpers = ReturnType<typeof useOrderDisplayHelpers>
 
 /** Display helpers shared by OrderDetail and GuestOrderDetail. */
@@ -35,8 +27,9 @@ export function useOrderDisplayHelpers(order: Ref<Order | null>) {
   const { t } = useI18n()
   const appStore = useAppStore()
   const { getLocalizedText, formatPrice } = useLocalized()
-  const fulfillmentCopied = ref(false)
+  const fulfillmentCopied = ref('')
   let copiedTimer: ReturnType<typeof setTimeout> | undefined
+  onScopeDispose(() => clearTimeout(copiedTimer))
 
   const showTimeCard = computed(() => Boolean(order.value && (order.value.paid_at || order.value.expires_at || order.value.canceled_at)))
   const showRefundRecordsCard = computed(() => ['refunded', 'partially_refunded'].includes(String(order.value?.status || '')))
@@ -54,21 +47,21 @@ export function useOrderDisplayHelpers(order: Ref<Order | null>) {
       const html = String(getLocalizedText(item.instructions) || '').trim()
       if (!html || seen.has(html)) continue
       seen.add(html)
-      blocks.push({ title: getLocalizedText(item.title), html: DOMPurify.sanitize(html, INSTRUCTION_SANITIZE) })
+      blocks.push({ title: getLocalizedText(item.title), html: deliveryInstructionsHtml(html) })
     }
     return blocks
   }
 
-  const handleCopyFulfillment = async (fulfillment: Fulfillment | null | undefined) => {
+  const handleCopyFulfillment = async (no: string, fulfillment: Fulfillment | null | undefined) => {
     const lines = fulfillmentDeliveryLines(fulfillment)
     const text = lines.length > 0 ? lines.join('\n') : fulfillment?.payload || ''
     if (!text) return
     try {
       await copyText(text)
-      fulfillmentCopied.value = true
+      fulfillmentCopied.value = no
       clearTimeout(copiedTimer)
       copiedTimer = setTimeout(() => {
-        fulfillmentCopied.value = false
+        fulfillmentCopied.value = ''
       }, 1500)
     } catch {
       toast.error(t('zs.copyFailed'))

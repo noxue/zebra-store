@@ -1,4 +1,4 @@
-import { defineComponent, ref, type PropType } from 'vue'
+import { computed, defineComponent, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Clock, Copy, Download, Info, Layers, PackageCheck, ReceiptText, RotateCcw, ShoppingBag, Wallet } from 'lucide-vue-next'
 import type { Fulfillment, Order, OrderItem } from '@/api/types'
@@ -131,68 +131,78 @@ export const FulfillmentBlock = defineComponent({
   emits: { download: (_no: string) => true },
   setup(props, { emit }) {
     const { t } = useI18n()
+    const blocks = computed(() => props.fulfillment.status === 'delivered' ? props.helpers.instructionBlocks(props.items) : [])
     return () => {
       const h = props.helpers
       const f = props.fulfillment
+      const delivered = f.status === 'delivered'
+      const copied = h.fulfillmentCopied.value === props.orderNo
       const truncated = h.isFulfillmentTruncated(f)
       const lines = h.fulfillmentDeliveryLines(f)
-      const blocks = f.status === 'delivered' ? h.instructionBlocks(props.items) : []
-      const size = props.small ? 'xs' : 'sm'
+      const hasPayload = lines.length > 0 || Boolean(f.payload)
+      const instructions = blocks.value
+      const title = t(props.small ? 'orderDetail.childFulfillmentTitle' : 'orderDetail.fulfillmentTitle')
       return (
-        <section data-order-delivery={props.orderNo} aria-label={t('orderDetail.fulfillmentTitle')} class="flex max-h-[calc(100dvh-12rem)] min-h-0 scroll-mt-24 flex-col gap-3 lg:max-h-[calc(100dvh-8rem)]">
-          <div class="flex shrink-0 flex-wrap items-start justify-between gap-3">
+        <section data-order-delivery={props.orderNo} aria-label={title} class="scroll-mt-24 overflow-hidden rounded-zs-lg border border-line bg-surface">
+          <div class="flex flex-wrap items-start justify-between gap-3 p-4">
             <div class="min-w-0 space-y-2">
-              <h3 class="zs-title flex items-center gap-2 text-sm font-bold text-fg"><PackageCheck class="size-4 text-primary" />{t(props.small ? 'orderDetail.childFulfillmentTitle' : 'orderDetail.fulfillmentTitle')}</h3>
+              <h3 class="zs-title flex items-center gap-2 text-sm font-bold text-fg"><PackageCheck class="size-4 text-primary" />{title}</h3>
               <div class="flex flex-wrap gap-2">
-              <Badge tone="info">
-                {t('orderDetail.fulfillmentType')}：{h.fulfillmentTypeText(f.type)}
-              </Badge>
-              <Badge tone={f.status === 'delivered' ? 'success' : 'warning'}>
-                {t('orderDetail.fulfillmentStatus')}：{h.fulfillmentStatusText(f.status)}
-              </Badge>
+                <Badge tone="info">
+                  {t('orderDetail.fulfillmentType')}：{h.fulfillmentTypeText(f.type)}
+                </Badge>
+                <Badge tone={delivered ? 'success' : 'warning'}>
+                  {t('orderDetail.fulfillmentStatus')}：{h.fulfillmentStatusText(f.status)}
+                </Badge>
               </div>
             </div>
-            <div class="flex shrink-0 gap-2">
-              {truncated && (
-                <Button size={size} loading={props.downloading} onClick={() => emit('download', props.orderNo)}>
+            {delivered && (truncated || hasPayload || instructions.length > 0) && (
+              <div class="flex flex-wrap gap-2">
+                {hasPayload && !truncated && (
+                  <Button size="sm" variant={copied ? 'soft' : 'primary'} onClick={() => void h.handleCopyFulfillment(props.orderNo, f)}>
+                    {copied ? <Check class="size-3.5" /> : <Copy class="size-3.5" />}
+                    {copied ? t('orderDetail.fulfillmentCopied') : t('orderDetail.fulfillmentCopy')}
+                  </Button>
+                )}
+                <Button size="sm" variant="secondary" loading={props.downloading} onClick={() => emit('download', props.orderNo)}>
                   <Download class="size-3.5" />
                   {props.downloading ? t('orderDetail.fulfillmentDownloading') : t('orderDetail.fulfillmentDownload')}
                 </Button>
-              )}
-              {f.status === 'delivered' && !truncated && (
-                <Button size={size} variant={h.fulfillmentCopied.value ? 'soft' : 'primary'} onClick={() => void h.handleCopyFulfillment(f)}>
-                  {h.fulfillmentCopied.value ? <Check class="size-3.5" /> : <Copy class="size-3.5" />}
-                  {h.fulfillmentCopied.value ? t('orderDetail.fulfillmentCopied') : t('orderDetail.fulfillmentCopy')}
-                </Button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
-          <div data-delivery-content tabindex={0} class="min-h-0 space-y-3 overflow-y-auto overscroll-contain rounded-zs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-          {truncated ? (
-            <>
-              <div class="text-sm text-muted">{t('orderDetail.fulfillmentTotalLines', { count: f.payload_line_count })}</div>
-              <div class="rounded-zs-sm border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-text">{t('orderDetail.fulfillmentTruncatedHint')}</div>
-              <pre class="whitespace-pre-wrap break-all rounded-zs border border-line bg-surface-strong p-4 font-mono text-sm text-fg">{f.payload}</pre>
-            </>
-          ) : lines.length > 0 ? (
-            <div class="space-y-1 break-all rounded-zs border border-line bg-surface-strong p-4 text-sm text-fg">
-              {lines.map((line, i) => (
-                <div key={i}>{line}</div>
+          {(truncated || hasPayload || instructions.length > 0) && (
+            <div class="divide-y divide-line border-t border-line">
+              {(truncated || hasPayload) && (
+                <div class="bg-surface-strong px-4 py-3">
+                  <div data-delivery-content tabindex={0} class="max-h-[min(22rem,45dvh)] space-y-2 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+                    {truncated && (
+                      <>
+                        <div class="text-sm text-muted">{t('orderDetail.fulfillmentTotalLines', { count: f.payload_line_count })}</div>
+                        <div class="text-xs text-warning-text">{t('orderDetail.fulfillmentTruncatedHint')}</div>
+                      </>
+                    )}
+                    {!truncated && lines.length > 0 ? (
+                      <div class="space-y-1 break-all text-sm text-fg">
+                        {lines.map((line, i) => <div key={i}>{line}</div>)}
+                      </div>
+                    ) : f.payload && (
+                      <pre class="whitespace-pre-wrap break-all font-mono text-sm leading-relaxed text-fg">{f.payload}</pre>
+                    )}
+                  </div>
+                </div>
+              )}
+              {instructions.map((block, index) => (
+                <div key={index} class="zs-delivery-instructions bg-accent-soft px-4 py-3.5">
+                  <h4 class="mb-2 flex items-center gap-2 text-sm font-bold text-accent-text">
+                    <Info class="size-4 shrink-0" />
+                    {t('orderDetail.instructionsTitle')}
+                  </h4>
+                  <div class="zs-prose max-w-[76ch] text-sm [overflow-wrap:anywhere]" innerHTML={block.html} />
+                </div>
               ))}
             </div>
-          ) : f.payload ? (
-            <pre class="whitespace-pre-wrap break-all rounded-zs border border-line bg-surface-strong p-4 font-mono text-sm text-fg">{f.payload}</pre>
-          ) : null}
-          {blocks.map((block, bi) => (
-            <div key={bi} class="rounded-zs border border-accent/35 bg-accent-soft p-4">
-              <div class="mb-2 flex items-center gap-2 text-sm font-bold text-accent-text">
-                <Info class="size-4" />
-                {t('orderDetail.instructionsTitle')}
-              </div>
-              <div class="zs-prose break-words text-sm [overflow-wrap:anywhere]" innerHTML={block.html} />
-            </div>
-          ))}
-          </div>
+          )}
         </section>
       )
     }
@@ -205,7 +215,7 @@ export const OrderBody = defineComponent({
   props: {
     order: { type: Object as PropType<Order>, required: true },
     helpers: { type: Object as PropType<OrderDisplayHelpers>, required: true },
-    downloading: Boolean,
+    downloading: { type: String, default: '' },
     exportDownloading: Boolean,
   },
   emits: { download: (_no: string) => true, export: () => true },
@@ -271,14 +281,14 @@ export const OrderBody = defineComponent({
                       <h3 class="mb-3 text-sm font-bold text-fg">{t('orderDetail.childItemsTitle')}</h3>
                       <OrderItemsList items={child.items || []} currency={cur} helpers={h} compact />
                     </div>
-                    <div class="mt-4 border-t border-dashed border-line pt-4">
+                    <div class="mt-4">
                       {child.fulfillment ? (
                         <FulfillmentBlock
                           fulfillment={child.fulfillment}
                           items={child.items || []}
                           orderNo={child.order_no || o.order_no}
                           helpers={h}
-                          downloading={props.downloading}
+                          downloading={props.downloading === child.order_no}
                           small
                           onDownload={(no: string) => emit('download', no)}
                         />
@@ -293,9 +303,7 @@ export const OrderBody = defineComponent({
           )}
 
           {o.fulfillment && (
-            <Card>
-              <FulfillmentBlock fulfillment={o.fulfillment} items={o.items || []} orderNo={o.order_no} helpers={h} downloading={props.downloading} onDownload={(no: string) => emit('download', no)} />
-            </Card>
+            <FulfillmentBlock fulfillment={o.fulfillment} items={o.items || []} orderNo={o.order_no} helpers={h} downloading={props.downloading === o.order_no} onDownload={(no: string) => emit('download', no)} />
           )}
 
           {(!o.children || o.children.length === 0) && (

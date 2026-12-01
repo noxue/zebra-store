@@ -1,5 +1,5 @@
-import DOMPurify from 'dompurify'
 import type { Fulfillment, Order } from '@/api/types'
+import { deliveryInstructionsText } from '@/utils/deliveryInstructions'
 import { localizedText } from '@/utils/localized'
 import { fulfillmentDeliveryLines, isFulfillmentTruncated } from '@/utils/orderPayment'
 
@@ -7,14 +7,6 @@ export interface OrderExportLabels {
   orderNo: string
   keys: string
   instructions: string
-}
-
-const plainText = (html: string): string => {
-  const withBreaks = html.replace(/<br\s*\/?\s*>/gi, '\n').replace(/<\/(?:p|div|li|h[1-6])\s*>/gi, '\n')
-  const safe = DOMPurify.sanitize(withBreaks, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] })
-  const element = document.createElement('div')
-  element.innerHTML = safe
-  return (element.textContent || '').trim()
 }
 
 /** DLV-02: export only delivery data already visible to this authenticated buyer. */
@@ -36,7 +28,7 @@ export async function orderExportText(
       : structured.length ? structured.join('\n') : fulfillment.payload || ''
     lines.push('', `${labels.keys}:`, payload.trim())
     const instructions = [...new Set((child.items || [])
-      .map((item) => plainText(localizedText(item.instructions, locale)))
+      .map((item) => deliveryInstructionsText(localizedText(item.instructions, locale)))
       .filter(Boolean))]
     lines.push('', `${labels.instructions}:`, instructions.join('\n\n'))
   }

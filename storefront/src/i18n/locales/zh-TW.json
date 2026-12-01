@@ -1786,7 +1786,7 @@
     },
     "fulfillmentCopy": "複製內容",
     "fulfillmentCopied": "已複製",
-    "fulfillmentDownload": "下載交付內容",
+    "fulfillmentDownload": "下載卡密資訊",
     "fulfillmentTotalLines": "共 {count} 條交付內容",
     "fulfillmentDownloading": "下載中...",
     "fulfillmentTruncatedHint": "當前僅顯示前 100 條預覽，請下載獲取完整交付內容",

@@ -419,3 +419,40 @@ html:has(.zs-category-sheet[open]) { overflow: hidden; }
     animation: none !important;
   }
 }
+
+/* Delivery links inherit the shop theme and keep their cue limited to this card. */
+.zs-delivery-instructions a[target="_blank"] {
+  padding-inline: 0.2em;
+  border-radius: 0.25em;
+  background: var(--zs-primary-soft);
+  color: var(--zs-primary-text);
+  font-weight: 700;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.zs-delivery-instructions a[target="_blank"]:hover {
+  text-decoration-thickness: 2px;
+}
+
+.zs-delivery-instructions a[target="_blank"]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.zs-delivery-instructions a[target="_blank"]::after {
+  content: "↗" / "";
+  display: inline-block;
+  margin-inline-start: 0.25em;
+  text-decoration: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .zs-delivery-instructions a[target="_blank"]::after {
+    animation: zs-delivery-link-cue 0.8s ease-in-out 2;
+  }
+}
+
+@keyframes zs-delivery-link-cue {
+  50% { transform: translate(0.15em, -0.14em); }
+}
